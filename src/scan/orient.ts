@@ -1,7 +1,7 @@
 /** Repairs faces that were held turned: finds in-plane rotations of the six captures that make a real cube. */
 import { FACES, type Face, type Facelets } from '../core/cube'
 import { CENTERS, CORNERS, EDGES, checkCube } from '../core/pieces'
-import { classifyCube, closeEnough, readingCost, type RGB } from './color'
+import { classifyCube, closeEnough, neutralise, readingCost, roughColor, type RGB } from './color'
 import { cheapestLegalCube } from './legal'
 
 /** TURNED[r][p]: which captured tile belongs at position p once the capture is turned r quarters clockwise. */
@@ -71,8 +71,26 @@ export interface ScanResult {
 /** What a wrongly held face costs, in the units of CubeReading.cost. */
 const TURN_COST = 5
 
+/**
+ * The colours as each sticker was named live, if turning whole sides makes exactly one real cube of
+ * them. A misread sticker practically never leaves a cube possible, so such a reading is settled.
+ */
+function settled(captures: readonly (readonly RGB[])[], order: readonly Face[]): ScanResult | null {
+  const fix = neutralise(captures.flat()), lit = captures.map((c) => c.map(fix))
+  const known = Object.fromEntries(order.map((f, i) => [f, lit[i][4]]))
+  const source = FACES.map((f) => order.indexOf(f))
+  const facelets = source.map((s, f) => lit[s].map((c, i) => (i === 4 ? FACES[f] : roughColor(c, known).face)).join('')).join('')
+  if (source.some((s, f) => s < 0 || roughColor(lit[s][4], {}).face !== FACES[f])) return null
+  const { status, candidates } = orientFaces(facelets)
+  if (status === 'none' || (status === 'ambiguous' && candidates[0].corrections)) return null
+  const { facelets: cube, rotations } = candidates[0]
+  return { facelets: cube, confidence: Array(54).fill(1) as number[], source, rotations, legal: true, ambiguous: false }
+}
+
 /** Colours and face rotations settled together. `captures` are six faces of nine samples in any order. */
 export function resolveScan(captures: readonly (readonly RGB[])[], order?: readonly Face[]): ScanResult {
+  const live = order && settled(captures, order)
+  if (live) return live
   const read = classifyCube(captures, { order, legal: false })
   const { source, cost } = read
   const finish = (facelets: Facelets, rotations: number[], legal: boolean, ambiguous: boolean): ScanResult => {

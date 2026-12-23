@@ -81,7 +81,7 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
           <p>Show each of the six sides to the camera. Just turn it in front of the camera: each side is saved the moment it is read.</p>
           <ul>
             <li>Use bright, even light. Daylight is best.</li>
-            <li>Follow the order shown, or show the sides in any order: it goes by the centre colour.</li>
+            <li>Any order, any way up. Sune works out how they fit together.</li>
             <li>Pictures stay on this device.</li>
           </ul>
           <button type="button" className="scan-button scan-primary" onClick={() => begin('camera')}>Start camera</button>

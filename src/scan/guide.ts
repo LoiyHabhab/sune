@@ -1,4 +1,4 @@
-/** The order faces are shown in, the words for it, and what a captured set amounts to so far. */
+/** The order sides are listed in, and what a captured set amounts to so far. */
 import { FACES, type Face, type Facelets } from '../core/cube'
 import { TURNED } from './orient'
 import { hueDistance, neutralise, roughColor, COLOR_INFO, type RGB } from './color'
@@ -9,22 +9,18 @@ export interface Step {
   face: Face
   /** Centre colour of the neighbour that must be at the top of the picture (see FACE_FRAMES in cube.ts). */
   top: Face
-  /** How to get here from the step before. */
-  how: string
-  /** The same, when the camera faces the person and left and right would mislead. */
-  howMirrored?: string
 }
 
 export const STEPS: readonly Step[] = [
-  { face: 'F', top: 'U', how: 'Hold the cube with the white centre on top and the green centre facing the camera.' },
-  { face: 'R', top: 'U', how: 'Keep white on top. Turn the whole cube left, so the red centre faces the camera.', howMirrored: 'Keep white on top. Turn the whole cube so the red centre faces the camera.' },
-  { face: 'B', top: 'U', how: 'Keep white on top. Turn left again, so the blue centre faces the camera.', howMirrored: 'Keep white on top. Turn the whole cube the same way again, so the blue centre faces the camera.' },
-  { face: 'L', top: 'U', how: 'Keep white on top. Turn left again, so the orange centre faces the camera.', howMirrored: 'Keep white on top. Turn the same way again, so the orange centre faces the camera.' },
-  { face: 'U', top: 'B', how: 'Turn once more, back to green. Then tip the top towards the camera: white faces it, blue is at the top.' },
-  { face: 'D', top: 'F', how: 'Tip the cube the other way, past green, until yellow faces the camera and green is at the top.' },
+  { face: 'F', top: 'U' },
+  { face: 'R', top: 'U' },
+  { face: 'B', top: 'U' },
+  { face: 'L', top: 'U' },
+  { face: 'U', top: 'B' },
+  { face: 'D', top: 'F' },
 ]
 export const stepOf = (f: Face): Step => STEPS.find((s) => s.face === f)!
-/** For a face shown out of order, where the step-by-step wording would not make sense. */
+/** For redoing one side among others entered by hand, where nothing can work out how it was turned. */
 export const placeWords = ({ face, top }: Step) =>
   `Point the ${COLOR_INFO[face].name} centre at the camera, with the ${COLOR_INFO[top].name} side at the top of the picture.`
 

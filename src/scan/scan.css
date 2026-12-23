@@ -49,7 +49,7 @@
 .scan-guide { position: relative; aspect-ratio: 1; }
 .scan-guide svg { position: absolute; inset: -1%; width: 102%; height: 102%; overflow: visible; }
 .scan-guide::before { content: ''; position: absolute; inset: 0; border-radius: 6%; box-shadow: 0 0 0 100vmax rgb(12 12 14 / 0.42); transition: background 0.25s; }
-.scan-flash::before { background: rgb(255 255 255 / 0.7); transition: none; }
+.scan-flash::before { background: rgb(255 255 255 / 0.3); transition: none; }
 .scan-grid rect { fill: none; stroke: #fff; stroke-width: 0.7; opacity: 0.85; }
 .scan-ring { fill: none; stroke: #fff; stroke-width: 2.6; stroke-dasharray: 1; stroke-linecap: round; transition: stroke-dashoffset 0.12s linear; }
 .scan-faint { opacity: 0.35; }
@@ -57,7 +57,6 @@
 .scan-chip { transition: transform 0.09s linear; }
 .scan-chip circle, .scan-aim { fill: var(--scan-c); stroke: #17171a; stroke-width: 0.8; }
 .scan-chip text { fill: var(--scan-on); font-size: 7px; font-weight: 700; text-anchor: middle; }
-.scan-top { position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 99px; background: rgb(12 12 14 / 0.82); color: #fff; font-size: 13px; line-height: 1.4; white-space: nowrap; }
 .scan-swatch { width: 20px; height: 20px; border-radius: 6px; display: inline-grid; place-items: center; background: var(--scan-c); color: var(--scan-on); font-size: 11px; font-weight: 700; }
 .scan-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); padding: 4px 12px; border-radius: 99px; background: rgb(12 12 14 / 0.82); color: #fff; font-size: 14px; text-align: center; }
 
@@ -119,3 +118,7 @@
 .scan-fix { margin: 0; font-size: 14px; text-align: center; opacity: 0.75; }
 .scan-live::before { box-shadow: 0 0 0 100vmax rgb(12 12 14 / 0.12); }
 .scan-chip { transition: none; }
+/* Sides still to scan show only their centre, large; finished ones are complete and ticked. */
+.scan-shot { position: relative; }
+.scan-shot:not([data-done]) i:nth-child(5) { transform: scale(1.5); }
+.scan-shot[data-done]::after { content: '\2713'; position: absolute; right: -3px; top: -3px; width: 17px; height: 17px; border-radius: 50%; background: var(--scan-ink); color: var(--scan-panel); font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }

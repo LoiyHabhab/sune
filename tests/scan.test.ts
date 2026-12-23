@@ -259,6 +259,29 @@ describe('finding the face', () => {
   })
 })
 
+describe('settling the cube from what was seen live', () => {
+  /** Tile colours from a real scan by lamp light, white held upside down. The global reading alone took red for orange here. */
+  const REAL: Record<string, RGB[]> = {F: [[244, 102, 15], [244, 108, 12], [52, 96, 149], [136, 22, 10], [59, 107, 30], [175, 154, 11], [111, 9, 2], [32, 87, 19], [187, 63, 4]], R: [[253, 110, 14], [73, 122, 190], [231, 218, 22], [193, 57, 38], [193, 67, 44], [226, 92, 11], [57, 109, 44], [169, 153, 126], [56, 111, 44]], B: [[58, 80, 117], [79, 180, 69], [230, 214, 171], [61, 84, 123], [61, 93, 130], [73, 139, 63], [200, 76, 17], [202, 78, 16], [55, 123, 48]], L: [[88, 164, 62], [214, 197, 25], [211, 197, 20], [183, 166, 16], [216, 93, 11], [60, 89, 138], [156, 48, 31], [148, 21, 12], [29, 67, 125]], U: [[224, 211, 167], [224, 210, 19], [22, 103, 165], [185, 164, 137], [178, 158, 131], [40, 72, 115], [133, 31, 18], [184, 60, 3], [133, 23, 16]], D: [[217, 207, 176], [219, 59, 28], [216, 200, 18], [161, 148, 124], [165, 146, 10], [53, 110, 39], [124, 111, 6], [133, 123, 102], [136, 130, 111]]}
+  const TRUE = 'RLRBUUBDULBDRRLFUFLLBRFDRFLURDUDFDUUFDDDLBRRBBFUBBFLLF'
+  it('keeps the live colours of a real scan', () => {
+    const r = resolveScan(FACES.map((f) => REAL[f]), FACES)
+    expect(r).toMatchObject({ facelets: TRUE, legal: true, ambiguous: false, rotations: [2, 0, 0, 0, 0, 0] })
+    expect(Math.min(...r.confidence)).toBeGreaterThanOrEqual(LOW_CONFIDENCE)
+  })
+  it('lets every side be held any way up', () => {
+    const rnd = rng(88), N = 150
+    let right = 0, wrongly = 0
+    for (let n = 0; n < N; n++) {
+      const cube = randomCube(rnd), r = resolveScan(capture(cube, { light: [1, 0.85, 0.6], turned: true, perFace: 0.5 }, rnd).faces, FACES)
+      if (r.facelets === cube) right++
+      else if (r.legal && !r.ambiguous) wrongly++
+    }
+    report(`any way up: ${right}/${N} right, ${wrongly} silently wrong`)
+    expect(right / N).toBeGreaterThan(0.97)
+    expect(wrongly).toBe(0)
+  })
+})
+
 describe('naming one side', () => {
   const PALETTES: Record<string, Record<string, RGB>> = {
     stickers: { U: [236, 236, 232], R: [186, 22, 38], F: [0, 152, 76], D: [248, 212, 30], L: [250, 104, 24], B: [6, 78, 178] },
