@@ -488,8 +488,8 @@ describe('roadmap and notation', () => {
   })
   it('triggers are what their notes say', () => {
     const t = (name: string) => TRIGGERS.find((x) => x.name === name)!.alg
-    expect(isSolved(applyAlg(SOLVED, t('Sexy move').concat(' ').repeat(6)))).toBe(true)
-    for (const [a, b] of [['Sexy move', 'Reverse sexy'], ['Sledgehammer', 'Hedgeslammer'], ['Sune', 'Antisune']]) expect(invertAlg(t(a)).join(' ')).toBe(t(b))
+    expect(isSolved(applyAlg(SOLVED, t('Righty trigger').concat(' ').repeat(6)))).toBe(true)
+    for (const [a, b] of [['Righty trigger', 'Righty, reversed'], ['Sledgehammer', 'Hedgeslammer'], ['Sune', 'Antisune']]) expect(invertAlg(t(a)).join(' ')).toBe(t(b))
     expect(f2lKey(caseOf(t('Hedgeslammer')))).toBe(f2lKey(caseOf(F2L[1].alg)))
     expect(f2lKey(caseOf(t('Sledgehammer')))).toBe(f2lKey(caseOf(F2L[0].alg)))
     expect(ollKey(caseOf(t('Fat Sune')))).toBe(ollKey(caseOf(OLL[6].alg)))

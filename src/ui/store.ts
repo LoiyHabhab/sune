@@ -29,6 +29,8 @@ export function useStored<T>(key: string, fallback: T): [T, (next: T | ((prev: T
   return [value, set]
 }
 
+export const turnCount = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`
+export const NO_DONE: string[] = []
 export const NO_SOLVES: SolveRecord[] = []
 export const NO_CASES: Record<string, CaseStatus> = {}
 

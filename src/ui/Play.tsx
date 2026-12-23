@@ -3,7 +3,8 @@ import { SOLVED, invertMove, isRotation, isSolved, type Move } from '../core/cub
 import { newScramble } from '../solver/client'
 import type { CubeView } from '../three/CubeView'
 import { Icon } from './Icon'
-import { NO_SOLVES, averageOf, formatMs, timeOf, useStored, type SolveRecord } from './store'
+import { cheer, click } from './sound'
+import { NO_SOLVES, averageOf, formatMs, timeOf, turnCount, useStored, type SolveRecord } from './store'
 
 type Phase = 'free' | 'scrambling' | 'ready' | 'running' | 'solved'
 const PAD: Move[] = ['U', 'D', 'L', 'R', 'F', 'B']
@@ -16,6 +17,10 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
   const [prime, setPrime] = useState(false)
   const [error, setError] = useState('')
   const [solves, setSolves] = useStored<SolveRecord[]>('solves', NO_SOLVES)
+  const [beaten, setBest] = useState<number | null>(null)
+  const mine = solves.filter((s) => s.kind === 'virtual')
+  const best = Math.min(...mine.map(timeOf))
+  const bestRef = useRef(best); bestRef.current = best
   const phaseRef = useRef(phase); phaseRef.current = phase
   const t0 = useRef(0), turns = useRef(0), scramble = useRef(''), alive = useRef(true)
 
@@ -23,11 +28,15 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
   const landed = useCallback((m: Move, undo = false) => {
     setHistory((h) => (undo ? h.slice(0, -1) : [...h, m]))
     if (!isRotation(m)) turns.current++
+    click()
     if (phaseRef.current === 'ready' && !isRotation(m)) { t0.current = performance.now(); phaseRef.current = 'running'; setPhase('running') }
     if (phaseRef.current === 'running' && isSolved(view.state)) {
       const ms = performance.now() - t0.current
       phaseRef.current = 'solved'
       setElapsed(ms); setPhase('solved'); view.celebrate()
+      const isBest = ms < bestRef.current
+      setBest(isBest && Number.isFinite(bestRef.current) ? bestRef.current : null)
+      cheer(isBest)
       setSolves((s) => [...s, { at: Date.now(), ms, kind: 'virtual', scramble: scramble.current, turns: turns.current }])
     }
   }, [setSolves, view])
@@ -72,7 +81,7 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
       scramble.current = moves.join(' ')
       view.setState(SOLVED)
       const ms = reducedMotion() ? 0 : 75
-      for (const m of moves) { if (!alive.current) return; await view.play(m, ms) }
+      for (const m of moves) { if (!alive.current) return; await view.play(m, ms); if (ms) click(0.45) }
       phaseRef.current = 'ready'; setPhase('ready')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not scramble.'); phaseRef.current = 'free'; setPhase('free')
@@ -82,7 +91,6 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
   const undo = () => { const m = history[history.length - 1]; if (m) turn(invertMove(m), true) }
   const reset = () => { view.setState(SOLVED); setHistory([]); setElapsed(0); phaseRef.current = 'free'; setPhase('free') }
 
-  const mine = solves.filter((s) => s.kind === 'virtual')
   const avg = averageOf(mine, 5)
   return (
     <div className="pane play">
@@ -91,8 +99,8 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
         free: 'Drag a face to turn it. Drag beside the cube to look around.',
         scrambling: 'Scrambling',
         ready: 'Look it over. The clock starts with your first turn.',
-        running: `${history.length} turns`,
-        solved: `Solved in ${turns.current} turns.`,
+        running: turnCount(turns.current),
+        solved: beaten ? `New best, ${formatMs(beaten - elapsed)} faster. ${turnCount(turns.current)}.` : mine.length === 1 ? `Your first solve here, in ${turnCount(turns.current)}. That is the time to beat.` : `Solved in ${turnCount(turns.current)}.`,
       }[phase]}</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">
@@ -106,7 +114,7 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
         <button className="mod" onClick={reset} disabled={phase === 'scrambling'}>Reset</button>
       </div>
       <dl className="stats">
-        <div><dt>Best</dt><dd>{mine.length ? formatMs(Math.min(...mine.map(timeOf))) : '–'}</dd></div>
+        <div><dt>Best</dt><dd>{mine.length ? formatMs(best) : '–'}</dd></div>
         <div><dt>Average of 5</dt><dd>{avg === null ? '–' : formatMs(avg)}</dd></div>
         <div><dt>Solves</dt><dd>{mine.length}</dd></div>
       </dl>

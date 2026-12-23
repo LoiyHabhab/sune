@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { applyAlg, countMoves, parseAlg, type Facelets, type Move } from '../core/cube'
 import { ALGS } from '../data/algs'
 import { METHODS } from '../data/methods'
@@ -11,7 +11,8 @@ import { YELLOW_UP, caseState } from './cases'
 import { Diagram } from './Diagram'
 import { Icon } from './Icon'
 import { Player } from './Player'
-import { NO_CASES, useStored, type CaseStatus } from './store'
+import { cheer, click } from './sound'
+import { NO_CASES, NO_DONE, turnCount, useStored, type CaseStatus } from './store'
 
 const STATES = new Map<string, Facelets>()
 const stateOf = (c: AlgCase) => { let s = STATES.get(c.id); if (!s) STATES.set(c.id, s = caseState(c)); return s }
@@ -29,6 +30,11 @@ export function Learn({ view, path }: { view: CubeView; path: string[] }) {
   const [section = 'path', id] = path
   const [status, setStatus] = useStored<Record<string, CaseStatus>>('cases', NO_CASES)
   const cycle = (c: string) => setStatus((s) => { const n = { ...s }, v = NEXT[s[c] ?? 'none']; if (v) n[c] = v; else delete n[c]; return n })
+  const tabs = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const t = tabs.current, a = t?.querySelector<HTMLElement>('[aria-current]')
+    if (t && a) t.scrollLeft = a.offsetLeft - t.offsetLeft - (t.clientWidth - a.clientWidth) / 2
+  }, [section, id])
   const isSet = section === 'f2l' || section === 'oll' || section === 'pll'
   const showsCube = isSet && !!id
   useEffect(() => { if (!showsCube) { view.setState(YELLOW_UP); view.setFocus(null); view.showHint(null) } view.setInteractive(false) }, [showsCube, view])
@@ -38,13 +44,13 @@ export function Learn({ view, path }: { view: CubeView; path: string[] }) {
   if (found) return <Case c={found} view={view} status={status[found.id]} onCycle={() => cycle(found.id)} />
   return (
     <div className="pane learn">
-      <nav className="tabs" aria-label="Learn">{SECTIONS.map(([k, n]) => <a key={k} href={`#learn/${k}`} aria-current={k === section ? 'page' : undefined}>{n}</a>)}</nav>
-      {isSet ? <CaseList set={section} status={status} /> : section === 'methods' ? <Methods /> : section === 'notation' ? <Notation view={view} /> : <Roadmap status={status} />}
+      <nav className="tabs" aria-label="Learn" ref={tabs}>{SECTIONS.map(([k, n]) => <a key={k} href={`#learn/${k}`} aria-current={k === section ? 'page' : undefined}>{n}</a>)}</nav>
+      {isSet ? <CaseList set={section} status={status} view={view} /> : section === 'methods' ? <Methods /> : section === 'notation' ? <Notation view={view} /> : <Roadmap status={status} />}
     </div>
   )
 }
 
-function CaseList({ set, status }: { set: AlgSet; status: Record<string, CaseStatus> }) {
+function CaseList({ set, status, view }: { set: AlgSet; status: Record<string, CaseStatus>; view: CubeView }) {
   const [only2, setOnly2] = useStored('twolook', true)
   const inSet = ALGS.filter((c) => c.set === set)
   const cases = set !== 'f2l' && only2 ? inSet.filter((c) => c.twoLook) : inSet
@@ -60,7 +66,7 @@ function CaseList({ set, status }: { set: AlgSet; status: Record<string, CaseSta
     </div>
     {groups.map((g) => <section key={g}>
       <h3>{g}</h3>
-      <ul className="cases">{cases.filter((c) => c.group === g).map((c) => <li key={c.id}><a href={`#learn/${set}/${c.id}`}><Pic c={c} /><b>{c.name}</b>{status[c.id] && <span className={`tag ${status[c.id]}`}>{STATUS_LABEL[status[c.id]]}</span>}</a></li>)}</ul>
+      <ul className="cases">{cases.filter((c) => c.group === g).map((c) => <li key={c.id}><a href={`#learn/${set}/${c.id}`} onPointerEnter={() => view.setState(stateOf(c))} onFocus={() => view.setState(stateOf(c))}><Pic c={c} /><b>{c.name}</b>{status[c.id] && <span className={`tag ${status[c.id]}`}>{STATUS_LABEL[status[c.id]]}</span>}</a></li>)}</ul>
     </section>)}
   </>
 }
@@ -79,7 +85,7 @@ function Case({ c, view, status, onCycle }: { c: AlgCase; view: CubeView; status
         <a className="btn quiet" href={`#learn/${c.set}`}><Icon name="back" />All {c.set.toUpperCase()}</a>
         <button className={`btn status ${status ?? ''}`} onClick={onCycle}>{STATUS_LABEL[status ?? 'none']}</button>
       </div>
-      <div className="case-head"><Pic c={c} /><p className="note">{c.group}{c.odds && <><br />Comes up {c.odds.replace('/', ' in ')} solves</>}<br />{countMoves(parseAlg(alg))} turns</p></div>
+      <div className="case-head"><Pic c={c} /><p className="note">{c.group}{c.odds && <><br />Comes up {c.odds.replace('/', ' in ')} solves</>}<br />{turnCount(countMoves(parseAlg(alg)))}</p></div>
       <Player key={alg} view={view} start={start} steps={steps} showSteps={false} />
       {c.alts?.length ? <section><h3>Algorithms</h3><div className="alts" role="radiogroup" aria-label="Algorithm">{[c.alg, ...c.alts].map((a) => <button key={a} role="radio" aria-checked={a === alg} onClick={() => setAlg(a)}><code>{a}</code></button>)}</div></section> : null}
       <div className="row between"><a className="btn quiet" href={`#learn/${c.set}/${all[(i + all.length - 1) % all.length].id}`}>Previous</a><a className="btn quiet" href={`#learn/${c.set}/${all[(i + 1) % all.length].id}`}>Next case</a></div>
@@ -114,7 +120,7 @@ function Drill({ set, view, status }: { set: AlgSet; view: CubeView; status: Rec
   const choose = (p: typeof pool) => { setPool(p); setShown(false); const list = ALGS.filter((c) => c.set === set && (p === 'learning' ? status[c.id] === 'learning' : p === 'all' || c.twoLook)); setMisses([]); setCard({ c: list[Math.floor(Math.random() * list.length)], auf: [] }) }
   return (
     <div className="pane drill">
-      <div className="row between"><a className="btn quiet" href={`#learn/${set}`}><Icon name="back" />All {set.toUpperCase()}</a><span className="note">{score.right} of {score.seen} recalled</span></div>
+      <div className="row between"><a className="btn quiet" href={`#learn/${set}`}><Icon name="back" />All {set.toUpperCase()}</a><span className="note">{score.seen > 0 && `${score.right} of ${score.seen} recalled`}</span></div>
       <div className="switch" role="radiogroup" aria-label="Cases to practise">
         {set !== 'f2l' && <button role="radio" aria-checked={pool === 'two'} onClick={() => choose('two')}>Two-look</button>}
         <button role="radio" aria-checked={pool === 'all'} onClick={() => choose('all')}>All</button>
@@ -126,7 +132,6 @@ function Drill({ set, view, status }: { set: AlgSet; view: CubeView; status: Rec
       </> : <>
         <h1>Which case is this?</h1>
         <p>Name it and do the algorithm on your own cube, or in your head. Then check yourself.</p>
-        <Diagram state={start} view={set === 'f2l' ? 'corner' : 'top'} />
         <button className="btn primary" onClick={() => setShown(true)}>Show the answer</button>
       </>}
     </div>
@@ -134,13 +139,18 @@ function Drill({ set, view, status }: { set: AlgSet; view: CubeView; status: Rec
 }
 
 function Roadmap({ status }: { status: Record<string, CaseStatus> }) {
+  const [done, setDone] = useStored<string[]>('levels', NO_DONE)
+  const current = ROADMAP.findIndex((r) => !done.includes(r.id))
+  const toggle = (id: string) => { if (!done.includes(id)) cheer(); setDone((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id])) }
   return <>
     <h1>From first solve to fast</h1>
-    <ol className="roadmap">{ROADMAP.map((r) => {
+    <div className="levels" role="img" aria-label={`${done.length} of ${ROADMAP.length} levels done`}>{ROADMAP.map((r, i) => <i key={r.id} className={done.includes(r.id) ? 'done' : i === current ? 'now' : ''} />)}</div>
+    <p className="note">{current < 0 ? 'Every level done. Now chase your average.' : `Level ${current + 1} of ${ROADMAP.length}. Tick each one off when you hit its time.`}</p>
+    <ol className="roadmap">{ROADMAP.map((r, i) => {
       const known = r.cases?.filter((c) => status[c] === 'known').length ?? 0
       const set = r.cases?.[0]?.split('-')[0]
-      return <li key={r.id}>
-        <h2>{r.title}</h2><p className="target">{r.target}</p><p>{r.why}</p>
+      return <li key={r.id} className={done.includes(r.id) ? 'done' : i === current ? 'now' : ''}>
+        <div className="row between"><h2>{r.title}</h2><button className="btn" aria-pressed={done.includes(r.id)} aria-label={`${r.title}: done`} onClick={() => toggle(r.id)}>Done</button></div><p className="target">{r.target}</p><p>{r.why}</p>
         <ul>{r.drills.map((d) => <li key={d}>{d}</li>)}</ul>
         {r.cases?.length ? <><div className="bar" role="img" aria-label={`${known} of ${r.cases.length} cases known`}><i style={{ width: `${(known / r.cases.length) * 100}%` }} /></div><a href={`#learn/${set}`}>{known} of {r.cases.length} cases known</a></> : null}
       </li>
@@ -162,7 +172,7 @@ function Methods() {
 }
 
 function Notation({ view }: { view: CubeView }) {
-  const demo = async (alg: string) => { view.setState(YELLOW_UP); for (const m of parseAlg(alg)) await view.play(m, 420) }
+  const demo = async (alg: string) => { view.setState(YELLOW_UP); for (const m of parseAlg(alg)) { await view.play(m, 420); click(0.7) } }
   const tryIt = (alg: string) => { try { parseAlg(alg) } catch { return undefined } return () => void demo(alg) }
   return <>
     <h1>Reading the moves</h1>

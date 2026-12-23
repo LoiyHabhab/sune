@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Sune: cube solver and trainer",
+  "short_name": "Sune",
+  "description": "Scan your 3x3 cube, follow a 3D solution and learn to speed-solve.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e9e8e4",
+  "theme_color": "#e9e8e4",
+  "categories": ["games", "education"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Scan my cube", "url": "./#scan" },
+    { "name": "Timer", "url": "./#timer" }
+  ]
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { SOLVED, applyAlg, type Move } from '../core/cube'
 import { newScramble } from '../solver/client'
 import type { CubeView } from '../three/CubeView'
+import { cheer, click } from './sound'
 import { NO_SOLVES, averageOf, formatMs, timeOf, useStored, type SolveRecord } from './store'
 
 type Phase = 'idle' | 'holding' | 'armed' | 'running'
@@ -13,6 +14,8 @@ export function Timer({ view }: { view: CubeView }) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [elapsed, setElapsed] = useState(0)
   const [solves, setSolves] = useStored<SolveRecord[]>('solves', NO_SOLVES)
+  const [news, setNews] = useState('')
+  const solvesRef = useRef(solves); solvesRef.current = solves
   const ref = useRef<Phase>('idle'), t0 = useRef(0), hold = useRef(0), text = useRef(''), stoppedAt = useRef(0)
   const go = (p: Phase) => { ref.current = p; setPhase(p) }
 
@@ -26,6 +29,11 @@ export function Timer({ view }: { view: CubeView }) {
       const ms = performance.now() - t0.current
       stoppedAt.current = performance.now()
       go('idle'); setElapsed(ms)
+      const old = Math.min(...solvesRef.current.filter((s) => s.kind === 'real').map(timeOf))
+      const first = !Number.isFinite(old)
+      setNews(!first && ms < old ? `New best, ${formatMs(old - ms)} faster` : '')
+      if (first || ms < old) cheer(!first)
+      else click()
       setSolves((s) => [...s, { at: Date.now(), ms, kind: 'real', scramble: text.current }])
       fresh()
     } else if (ref.current === 'idle' && text.current && performance.now() - stoppedAt.current > 500) {
@@ -66,7 +74,7 @@ export function Timer({ view }: { view: CubeView }) {
       <p className="note">Hold white on top and green in front, then do these turns. Your cube should match the one shown.</p>
       <button className={`touchpad ${phase}`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); down() }} onPointerUp={up} onPointerCancel={cancel} onContextMenu={(e) => e.preventDefault()}>
         <span className="clock">{phase === 'idle' && last && elapsed ? formatMs(timeOf(last)) : formatMs(elapsed)}</span>
-        <span>{{ idle: 'Hold here or hold Space, then let go to start', holding: 'Keep holding', armed: 'Let go to start', running: 'Tap or press any key to stop' }[phase]}</span>
+        <span>{{ idle: news || (matchMedia('(pointer: coarse)').matches ? 'Hold here, then let go to start' : 'Hold here or hold Space, then let go to start'), holding: 'Keep holding', armed: 'Let go to start', running: 'Tap or press any key to stop' }[phase]}</span>
       </button>
       <div className="row">
         <button className="btn" onClick={fresh} disabled={phase === 'running'}>New scramble</button>

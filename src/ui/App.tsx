@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { SOLVED, applyAlg, isSolved, type Facelets, type Move } from '../core/cube'
+import { SOLVED, applyAlg, invertAlg, isSolved, parseAlg, type Facelets, type Move } from '../core/cube'
 import { normalizeRotation, randomCube } from '../core/pieces'
 import { Scanner } from '../scan/Scanner'
 import { warm } from '../solver/client'
 import { CubeView } from '../three/CubeView'
 import { Learn } from './Learn'
 import { Play, reducedMotion } from './Play'
+import { Icon } from './Icon'
 import { Solve } from './Solve'
+import { useStored } from './store'
 import { Timer } from './Timer'
 
 const NAV = [['solve', 'Solve'], ['play', 'Play'], ['learn', 'Learn'], ['timer', 'Timer']] as const
@@ -17,6 +19,7 @@ export function App() {
   const [view, setView] = useState<CubeView | null>(null)
   const [failed, setFailed] = useState(false)
   const [cube, setCube] = useState<Facelets | null>(null)
+  const [sound, setSound] = useStored('sound', true)
   const host = useRef<HTMLDivElement>(null), pane = useRef<HTMLElement>(null)
   const onMove = useRef<((m: Move) => void) | null>(null)
   const page = NAV.some(([k]) => k === route[0]) || route[0] === 'scan' ? route[0] : 'solve'
@@ -38,7 +41,7 @@ export function App() {
     view.setView('default', 500)
     if (page === 'play') view.setState(SOLVED)
     if (page === 'scan') { view.setInteractive(false); view.setState('.'.repeat(54)) }
-    if (page === 'solve' && !cube) view.setState(DEMO)
+    if (page === 'solve' && !cube) return attract(view)
   }, [page, view, cube])
 
   const register = useCallback((fn: ((m: Move) => void) | null) => { onMove.current = fn }, [])
@@ -54,9 +57,10 @@ export function App() {
     else body = <Solve view={view} cube={cube} onCube={setCube} onScan={() => { location.hash = 'scan' }} />
   }
   return (
-    <div className={`app page-${page}`}>
+    <div className={`app page-${page}${page === 'learn' ? ` learn-${route[2] ? 'cube' : 'list'}` : ''}`}>
       <header>
         <a className="brand" href="#solve"><img src="./icon.svg" alt="" width="28" height="28" />Sune</a>
+        <button className="icon sound" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label="Turn sounds"><Icon name={sound ? 'sound' : 'mute'} /></button>
         <nav aria-label="Main">{NAV.map(([k, n]) => <a key={k} href={`#${k}`} aria-current={page === k || (k === 'solve' && page === 'scan') ? 'page' : undefined}>{n}</a>)}</nav>
       </header>
       <div className="stage" ref={host} role="img" aria-label="3D cube" />
@@ -64,5 +68,21 @@ export function App() {
     </div>
   )
 }
-/** A handsome mixed-up cube for the first screen. */
-const DEMO = applyAlg(SOLVED, "R U R' F2 L' D B2 U' R2 F")
+const DEMO = parseAlg("R U R' F2 L' D B2 U' R2 F")
+/** First screen: the cube quietly solves itself a few times, then rests so it does not drain a battery. */
+function attract(view: CubeView): () => void {
+  let live = true
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  view.setState(applyAlg(SOLVED, DEMO))
+  if (!reducedMotion()) void (async () => {
+    for (let round = 0; live && round < 3; round++) {
+      await wait(1600)
+      for (const m of invertAlg(DEMO)) { if (!live) return; await view.play(m, 520); await wait(180) }
+      if (!live) return
+      view.celebrate()
+      await wait(3800)
+      for (const m of DEMO) { if (!live) return; await view.play(m, 130) }
+    }
+  })()
+  return () => { live = false }
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { algPerm, applyMove, countMoves, invertMove, type Facelets, type Move } from '../core/cube'
 import type { SolutionStep } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
+import { click } from './sound'
 import { useStored } from './store'
 import { Icon } from './Icon'
 
@@ -61,6 +62,7 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
     setCursor(to)
     return view.play(move, ms).then(() => {
       if (at.current !== to) return
+      click(0.7)
       decorate(to)
       if (to === flat.length) { setPlaying(false); onEnd?.() }
     })

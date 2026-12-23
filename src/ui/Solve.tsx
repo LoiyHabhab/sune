@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Facelets } from '../core/cube'
 import { randomCube } from '../core/pieces'
 import { solveAsync } from '../solver/client'
 import type { Method, Solution } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
+import { Install } from './Install'
 import { Player } from './Player'
-import { useStored } from './store'
+import { cheer } from './sound'
+import { turnCount, useStored } from './store'
 
 const METHODS: { id: Method; name: string; about: string }[] = [
   { id: 'beginner', name: 'Easy', about: 'Layer by layer. Long, but only a handful of short patterns to remember.' },
@@ -37,6 +39,8 @@ export function Solve({ view, cube, onCube, onScan }: { view: CubeView; cube: Fa
     return () => { live = false }
   }, [cube, method])
 
+  const finished = useCallback(() => { view.celebrate(); cheer() }, [view])
+
   if (!cube) return (
     <div className="pane intro">
       <h1>Solve the cube in your hands</h1>
@@ -46,15 +50,16 @@ export function Solve({ view, cube, onCube, onScan }: { view: CubeView; cube: Fa
         <button className="btn" onClick={() => onCube(randomCube())}>Try a random cube</button>
       </div>
       <p className="note">The camera picture stays on your device.</p>
+      <Install />
     </div>
   )
   return (
     <div className="pane solve">
       <div className="methods" role="radiogroup" aria-label="Method">
-        {METHODS.map((m) => <button key={m.id} role="radio" aria-checked={m.id === method} onClick={() => setMethod(m.id)}><b>{m.name}</b><span>{turns[m.id] === undefined ? '\u00a0' : `${turns[m.id]} turns`}</span></button>)}
+        {METHODS.map((m) => <button key={m.id} role="radio" aria-checked={m.id === method} onClick={() => setMethod(m.id)}><b>{m.name}</b><span>{turns[m.id] === undefined ? '\u00a0' : turnCount(turns[m.id]!)}</span></button>)}
       </div>
       <p className="note about">{METHODS.find((m) => m.id === method)!.about}</p>
-      {error ? <p className="error" role="alert">{error}</p> : solution ? <Player key={method + cube} view={view} start={solution.start} steps={solution.steps} onEnd={() => view.celebrate()} /> : <p className="note">Working it out</p>}
+      {error ? <p className="error" role="alert">{error}</p> : solution ? <Player key={method + cube} view={view} start={solution.start} steps={solution.steps} onEnd={finished} /> : <p className="note">Working it out</p>}
       <div className="row foot">
         <button className="btn" onClick={onScan}>Scan a cube</button>
         <button className="btn" onClick={() => onCube(randomCube())}>Random cube</button>

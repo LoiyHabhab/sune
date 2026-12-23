@@ -7,6 +7,8 @@ Learn to speed-solve a 3x3 cube. Scan the cube in your hands, then follow a 3D s
 - **Learn**: roadmap, all 41 F2L, 57 OLL and 21 PLL cases, flash-card practice, other methods, notation
 - **Timer**: scrambles, penalties and averages for your real cube
 
+It installs as an app from the browser ("Get the app" on the first screen) and works offline after that.
+
 Everything runs in the browser. There is no server, and camera images never leave the device. Times and progress are kept in local storage.
 
 ## Run it

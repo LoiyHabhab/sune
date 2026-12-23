@@ -18,7 +18,7 @@ export const ROADMAP: RoadmapStep[] = [
     title: 'Turn with your fingers, not your wrists',
     target: 'About 1:30',
     why: 'Good habits are cheap now and expensive to fix later. Every algorithm after this is built from the same few motions.',
-    drills: ['Home grip: thumbs on the front, fingers on the back. Push U with the right index finger and U\' with the left.', 'Do the sexy move six times without stopping; the cube returns to where it started. Aim for smooth, then for under 5 seconds.', 'Flick U2 with index then middle finger.', 'Turn only as fast as you can without locking up.'],
+    drills: ['Home grip: thumbs on the front, fingers on the back. Push U with the right index finger and U\' with the left.', 'Do the righty trigger six times without stopping; the cube returns to where it started. Aim for smooth, then for under 5 seconds.', 'Flick U2 with index then middle finger.', 'Turn only as fast as you can without locking up.'],
   },
   {
     id: 'cross',
