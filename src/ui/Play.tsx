@@ -24,9 +24,11 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
   const phaseRef = useRef(phase); phaseRef.current = phase
   const t0 = useRef(0), turns = useRef(0), scramble = useRef(''), alive = useRef(true)
 
+  /** The list is kept in a ref as well, so quick undo taps never read a stale one. */
+  const past = useRef<Move[]>([])
+  const remember = useCallback((h: Move[]) => { past.current = h; setHistory(h) }, [])
   /** Called once per turn, after it is on the cube. */
-  const landed = useCallback((m: Move, undo = false) => {
-    setHistory((h) => (undo ? h.slice(0, -1) : [...h, m]))
+  const landed = useCallback((m: Move) => {
     if (!isRotation(m)) turns.current++
     click()
     if (phaseRef.current === 'ready' && !isRotation(m)) { t0.current = performance.now(); phaseRef.current = 'running'; setPhase('running') }
@@ -43,15 +45,16 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
 
   const turn = useCallback((m: Move, undo = false) => {
     if (phaseRef.current === 'scrambling') return
-    void view.play(m, 150).then(() => { if (alive.current) landed(m, undo) })
-  }, [landed, view])
+    remember(undo ? past.current.slice(0, -1) : [...past.current, m])
+    void view.play(m, 150).then(() => { if (alive.current) landed(m) })
+  }, [landed, remember, view])
 
   useEffect(() => {
     alive.current = true
     view.setInteractive(true)
-    registerOnMove(landed)
+    registerOnMove((m) => { remember([...past.current, m]); landed(m) })
     return () => { alive.current = false; registerOnMove(null); view.finishNow(); view.setInteractive(false) }
-  }, [landed, registerOnMove, view])
+  }, [landed, registerOnMove, remember, view])
 
   useEffect(() => {
     if (phase !== 'running') return
@@ -73,7 +76,7 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
 
   async function start() {
     setPhase('scrambling'); phaseRef.current = 'scrambling'
-    setHistory([]); setElapsed(0); setError(''); turns.current = 0
+    remember([]); setElapsed(0); setError(''); turns.current = 0
     view.setInteractive(false)
     try {
       const moves = await newScramble()
@@ -88,8 +91,8 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
     }
     if (alive.current) view.setInteractive(true)
   }
-  const undo = () => { const m = history[history.length - 1]; if (m) turn(invertMove(m), true) }
-  const reset = () => { view.setState(SOLVED); setHistory([]); setElapsed(0); phaseRef.current = 'free'; setPhase('free') }
+  const undo = () => { const m = past.current[past.current.length - 1]; if (m) turn(invertMove(m), true) }
+  const reset = () => { view.setState(SOLVED); remember([]); setElapsed(0); phaseRef.current = 'free'; setPhase('free') }
 
   const avg = averageOf(mine, 5)
   return (
