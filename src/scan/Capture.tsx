@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { FACES, type Face } from '../core/cube'
 import { COLOR_INFO, roughColor, type RGB } from './color'
-import { ROI_SCALE, ROI_SIZE, SteadyTracker, detectFace, locateFace, sampleQuad, squareQuad, type FaceReading, type Quad } from './detect'
-import { STEPS, capital, knownCentres, placeWords, recogniseFace, stepOf, type Shots } from './guide'
+import { ROI_SCALE, ROI_SIZE, AgreementTracker, detectFace, locateFace, sampleQuad, squareQuad, type FaceReading, type Quad } from './detect'
+import { STEPS, capital, knownCentres, placeWords, labelsOf, recogniseFace, sameLabels, sameSide, stepOf, type Shots } from './guide'
 import { useCamera, type CameraError } from './useCamera'
 
 /** Guide square as a share of the stage's shorter side. The searched region around it must still fit. */
 const GUIDE = 0.72
 const GUIDE_PX = ROI_SIZE / ROI_SCALE
 const CENTRED: Quad = squareQuad(ROI_SIZE / 2, ROI_SIZE / 2, GUIDE_PX)
-const FRAME_MS = 70
+const FRAME_MS = 30
 
 export type Source = 'camera' | 'photo'
 export interface CaptureProps {
@@ -46,19 +46,21 @@ const spot = (q: Quad, i: number, mirrored: boolean): [number, number] => {
 const toGuide = (px: number) => ((px - ROI_SIZE / 2) / GUIDE_PX + 0.5) * 100 + 1
 
 /** Guide, colours read off each tile where it was found, which colour goes on top, hold-still progress. */
-function Overlay({ colors, quad, shots, target, progress = 0, mirrored = false, flash = false }: {
+function Overlay({ colors, quad, shots, target, progress = 0, mirrored = false, flash = false, align = false }: {
+  /** Show the 3x3 grid to line a photo up with. Live, the cube is found wherever it is. */
+  align?: boolean
   colors: RGB[] | null; quad: Quad; shots: Shots; target: Face; progress?: number; mirrored?: boolean; flash?: boolean
 }) {
   const known = knownCentres(shots), { top } = stepOf(target)
   const corners = [0, 2, 4, 6].map((k) => { const x = toGuide(quad[k]); return `${mirrored ? 102 - x : x},${toGuide(quad[k + 1])}` }).join(' ')
   return (
-    <div className={`scan-guide${flash ? ' scan-flash' : ''}`} style={{ width: `${GUIDE * 100}%` }}>
+    <div className={`scan-guide${align ? '' : ' scan-live'}${flash ? ' scan-flash' : ''}`} style={{ width: `${GUIDE * 100}%` }}>
       <svg viewBox="0 0 102 102" aria-hidden="true">
-        <g className={`scan-grid${colors ? ' scan-faint' : ''}`}>
+        {align && <g className={`scan-grid${colors ? ' scan-faint' : ''}`}>
           {[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => <rect key={`${r}${c}`} x={1 + c * 33.33 + 1.4} y={1 + r * 33.33 + 1.4} width="30.5" height="30.5" rx="4" />))}
-        </g>
+        </g>}
         <rect className="scan-ring" x="1" y="1" width="100" height="100" rx="6" pathLength="1" style={{ strokeDashoffset: 1 - progress, opacity: progress > 0 ? 1 : 0 }} />
-        {colors ? <polygon className="scan-lock" points={corners} /> : <circle cx="51" cy="51" r="6" className={`scan-aim scan-c-${target}`} />}
+        {colors ? <polygon className="scan-lock" points={corners} /> : align && <circle cx="51" cy="51" r="6" className={`scan-aim scan-c-${target}`} />}
         {colors?.map((c, i) => {
           const f = roughColor(c, known).face, [x, y] = spot(quad, i, mirrored)
           return (
@@ -133,36 +135,56 @@ function CameraStage({ shots, target, onShot, onSource, onManual, say, cam, mirr
 
   useEffect(() => {
     if (cam.status !== 'ready') return
-    const tracker = new SteadyTracker()
-    let frame = 0, last = 0, quiet = 0, quad: Quad | undefined, before = latest.current.target
-    const loop = (now: number) => {
-      frame = requestAnimationFrame(loop)
-      if (now - last < FRAME_MS) return
-      last = now
-      const img = grab()
-      if (!img) return
-      const { shots: have, target: want } = latest.current
-      if (want !== before) { before = want; quiet = now + 700; tracker.reset() }
-      const r = detectFace(img, undefined, quad)
+    const tracker = new AgreementTracker()
+    const finder = new Worker(new URL('./detect.worker.ts', import.meta.url), { type: 'module' })
+    let frame = 0, last = 0, sent = 0, gotUntil = 0, got: Face | null = null, quad: Quad | undefined, before = latest.current.target
+    const handle = (r: FaceReading, now: number) => {
+      const { shots: have, target: want, redo: again } = latest.current
+      if (want !== before) { before = want; tracker.reset() }
       quad = r.found ? r.quad : undefined
-      let hint = `Fit the ${COLOR_INFO[want].name} side inside the frame`, progress = 0
-      if (r.brightness < 45 && !r.found) hint = 'It is dark here. More light will help.'
-      if (r.found) {
-        const seen = recogniseFace(r.colors[4], want, have)
-        if (r.size < 0.74) { hint = 'Move a little closer'; tracker.reset() }
+      let hint = again ? `Show the ${COLOR_INFO[want].name} side` : 'Show any side of the cube', progress = 0
+      if (!r.found) {
+        tracker.push(r, '', now)
+        if (r.brightness < 45) hint = 'It is dark here. More light will help.'
+      } else {
+        let seen = recogniseFace(r.colors[4], want, have)
+        // Red still in view must not pass for orange, nor white for yellow.
+        const twin = want !== seen.face || seen.repeat ? undefined : FACES.find((f) => f !== want && have[f] && sameSide(r.colors, have[f]!))
+        if (twin) seen = { face: twin, repeat: true, sure: true }
+        const labels = labelsOf(r.colors, knownCentres(have))
+        if (r.size < 0.38) { hint = 'Move a little closer'; tracker.reset() }
         else if (!seen.sure) { hint = `Centre colour unclear. Add light, or press the button if this is ${COLOR_INFO[want].name}.`; tracker.reset() }
-        else if (seen.repeat || (latest.current.redo && seen.face !== want)) { hint = `${seen.repeat ? 'Already have' : 'That is'} ${COLOR_INFO[seen.face].name}. Now show ${COLOR_INFO[want].name}.`; tracker.reset() }
-        else if (now < quiet) hint = 'Hold still'
-        else {
-          const s = tracker.push(r, now)
-          hint = 'Hold still'; progress = s.progress
-          if (s.colors) { tracker.reset(); quiet = now + 900; progress = 0; take(seen.face, s.colors) }
+        else if (again && seen.face !== want) { hint = `That is ${COLOR_INFO[seen.face].name}. Show ${COLOR_INFO[want].name}.`; tracker.reset() }
+        else if (seen.repeat) {
+          hint = `Got ${COLOR_INFO[seen.face].name}. Turn to another side.`
+          // A longer, cleaner look that disagrees with what was saved wins.
+          const kept = have[seen.face]!
+          if (!r.clean || sameLabels(labels, labelsOf(kept, knownCentres(have)))) tracker.reset()
+          else { const s = tracker.push(r, labels, now, 3); if (s.colors) latest.current.onShot(seen.face, s.colors) }
+        } else {
+          const s = tracker.push(r, labels, now)
+          hint = 'Reading'; progress = s.progress
+          if (s.colors) { got = seen.face; gotUntil = now + 900; progress = 0; take(seen.face, s.colors) }
         }
-      } else progress = tracker.push(r, now).progress
+      }
+      if (got && now < gotUntil) hint = `Got ${COLOR_INFO[got].name}`
       setView({ reading: r.found ? r : null, progress, hint })
     }
+    let broken = false
+    finder.onmessage = (e: MessageEvent<FaceReading>) => { sent = 0; handle(e.data, performance.now()) }
+    finder.onerror = () => { broken = true; sent = 0 }
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop)
+      if (sent || now - last < (broken ? 90 : FRAME_MS)) return
+      const img = grab()
+      if (!img) return
+      last = now
+      if (broken) { handle(detectFace(img, undefined, quad), now); return }
+      sent = now
+      finder.postMessage({ img: { data: img.data, width: img.width, height: img.height }, last: quad }, [img.data.buffer])
+    }
     frame = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(frame)
+    return () => { cancelAnimationFrame(frame); finder.terminate() }
   }, [cam.status, grab, take])
 
   // Spoken hints wait until they settle, so a screen reader is not flooded.
@@ -326,7 +348,7 @@ function PhotoStage({ shots, target, onShot, say }: CaptureProps) {
         onKeyDown={keys} onPointerDown={(e) => { drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId) }}
         onPointerMove={move} onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
         <canvas ref={shown} />
-        <Overlay colors={read?.colors ?? null} quad={read?.quad ?? CENTRED} shots={shots} target={target} />
+        <Overlay colors={read?.colors ?? null} quad={read?.quad ?? CENTRED} shots={shots} target={target} align />
         <span className="scan-hint">{message}</span>
       </div>
       <label className="scan-zoom">Zoom

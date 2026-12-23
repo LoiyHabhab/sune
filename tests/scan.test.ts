@@ -6,7 +6,7 @@ import { LOW_CONFIDENCE, classifyCube, roughColor, sampleCentre, sampleTile, typ
 import { recogniseFace } from '../src/scan/guide'
 import { orientFaces, resolveScan, turnFaces } from '../src/scan/orient'
 import { cheapestLegalCube } from '../src/scan/legal'
-import { ROI_SCALE, ROI_SIZE, SteadyTracker, detectFace, locateFace } from '../src/scan/detect'
+import { ROI_SCALE, ROI_SIZE, AgreementTracker, detectFace, locateFace } from '../src/scan/detect'
 import { PALETTES, faceTiles, gauss, renderFace, rng, toLin, toSrgb, type FaceShot, type Tri } from '../dev/synthetic'
 
 const WARM: Tri = [1, 0.78, 0.48], COOL: Tri = [0.8, 0.94, 1.12], EVEN: Tri = [1, 1, 1]
@@ -198,7 +198,8 @@ describe('finding the face', () => {
     report(`detect: found ${found}/${N}, on target ${good}/${N}, mean ${(time / N).toFixed(2)} ms`)
     expect(found / N).toBeGreaterThan(0.93)
     expect(good / found).toBeGreaterThan(0.97)
-    expect(time / N).toBeLessThan(process.env.CI ? 30 : 12)
+    // A full search, off the main thread. Following a cube already found takes a few ms.
+    expect(time / N).toBeLessThan(process.env.CI ? 120 : 60)
   })
 
   it('finds faces of a single colour, by their gaps alone', () => {
@@ -246,16 +247,15 @@ describe('finding the face', () => {
     expect(ok).toBeGreaterThanOrEqual(27)
   })
 
-  it('captures only after the face is held still', () => {
+  it('takes a side after a few agreeing frames, even while the cube moves, and never from frames that disagree', () => {
     const rnd = rng(4), shot = random(rnd, { angle: 0, tiltX: 0, tiltY: 0, cx: 72, cy: 72 })
-    const still = detectFace(renderFace(shot)), moved = detectFace(renderFace({ ...shot, cx: 82 }))
-    expect(still.found && moved.found).toBe(true)
-    const t = new SteadyTracker(600, 5)
-    for (let i = 0; i < 20; i++) expect(t.push(i % 2 ? moved : still, i * 80).colors).toBeNull()
-    let at = -1
-    for (let i = 0; i < 20 && at < 0; i++) if (t.push(still, 2000 + i * 80).colors) at = i * 80
-    expect(at).toBeGreaterThanOrEqual(560)
-    expect(at).toBeLessThanOrEqual(720)
+    const reads = [72, 75, 78, 81].map((cx) => detectFace(renderFace({ ...shot, cx })))
+    expect(reads.every((r) => r.found)).toBe(true)
+    const t = new AgreementTracker()
+    for (let i = 0; i < 20; i++) expect(t.push(reads[0], i % 2 ? 'UUUUUUUUU' : 'UUUUUUUUR', i * 40).colors).toBeNull()
+    t.reset()
+    const at = reads.findIndex((r, i) => t.push(r, 'UUUUUUUUU', 2000 + i * 40).colors)
+    expect(at).toBeGreaterThanOrEqual(2)
   })
 })
 

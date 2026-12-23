@@ -2,7 +2,7 @@
  * Is a cube face in front of the camera, and where exactly? Scores a 3x3 grid by two things a cube
  * face has and most scenes lack together: nine flat tiles, and edges along every grid line.
  */
-import { sampleCentre, sampleTile, toLab, type Pixels, type RGB } from './color'
+import { sampleCentre, sampleTile, type Pixels, type RGB } from './color'
 
 /** Corners in image pixels: top left, top right, bottom right, bottom left, as x,y pairs. */
 export type Quad = readonly number[]
@@ -16,6 +16,8 @@ export interface FaceReading {
   size: number
   /** Mean brightness of the guide area, 0..255. */
   brightness: number
+  /** Every tile flat and nearly every grid line seen: good enough to trust at once. */
+  clean: boolean
   /** Tiles that are flat, and grid lines (inner of 12, outer of 12) that show an edge. */
   flat: number
   inner: number
@@ -183,89 +185,87 @@ function read(img: Pixels, scene: Scene, q: Quad, guide: number): FaceReading {
   let sum = 0
   for (const c of colors) sum += Math.max(...c)
   const brightness = sum / 9
-  return { found: accept(m) && brightness > 28, quad: q, colors, size: sideOf(q) / guide, brightness, ...m }
+  const size = sideOf(q) / guide, clean = m.flat === 9 && m.inner + m.outer >= 23
+  // Small squares turn up by chance in a cluttered room, so a small cube has to fit without a flaw.
+  const fits = size < 0.5 ? m.flat === 9 && m.inner + m.outer === 24 : size < 0.8 ? clean : accept(m)
+  return { found: fits && brightness > 28, quad: q, colors, size, brightness, clean, ...m }
 }
 
-/** One camera frame. `img` is centred on the guide, whose side is `guide` pixels. Pass the last quad to track it. */
+/** Best square per size, over the whole picture, best first. `step` and `grow` trade speed for care. */
+function sweep(img: Pixels, scene: Scene, from: number, to: number, grow: number, step: number, angles: readonly number[]) {
+  const tops: { q: number[]; s: number }[] = []
+  for (let side = from; side <= to; side *= grow) {
+    let top = { q: squareQuad(img.width / 2, img.height / 2, side), s: -1 }
+    const d = Math.max(2, side * step), pad = side * 0.46
+    for (const angle of angles) for (let cy = pad; cy <= img.height - pad + 1; cy += d) for (let cx = pad; cx <= img.width - pad + 1; cx += d) {
+      const q = squareQuad(cx, cy, side, angle), s = scene.score(q)
+      if (s > top.s) top = { q, s }
+    }
+    tops.push(top)
+  }
+  return tops.sort((a, b) => b.s - a.s)
+}
+
+/** One camera frame, searched all over. `guide` is the side of the on-screen frame in pixels. Pass the last quad to track it. */
 export function detectFace(img: Pixels, guide = img.width / ROI_SCALE, last?: Quad): FaceReading {
   const scene = new Scene(img)
   if (last) {
     const r = read(img, scene, scene.refine(last), guide)
     if (r.found) return r
   }
-  const cx = img.width / 2, cy = img.height / 2
-  let best = squareQuad(cx, cy, guide), top = scene.score(best)
-  for (const angle of [0, 0.09, -0.09, 0.18, -0.18]) for (let size = 0.7; size < 1.2; size += 0.07) {
-    const side = guide * size
-    const reach = Math.min(guide * 0.17, (img.width - side) / 2 + 3)
-    for (let dy = -reach; dy <= reach; dy += 5) for (let dx = -reach; dx <= reach; dx += 5) {
-      const q = squareQuad(cx + dx, cy + dy, side, angle), s = scene.score(q)
-      if (s > top) { top = s; best = q }
-    }
+  let best: FaceReading | undefined
+  const lines = (r: FaceReading) => (r.found ? 100 : 0) + r.flat + r.inner + r.outer
+  for (const t of sweep(img, scene, guide * 0.4, Math.min(img.width, img.height), 1.1, 0.075, [0, 0.13, -0.13]).slice(0, 7)) {
+    const r = read(img, scene, scene.refine(t.q), guide)
+    if (!best || lines(r) > lines(best)) best = r
+    if (best.clean && best.found) break
   }
-  return read(img, scene, scene.refine(best), guide)
+  // Lined up but one row or column off looks almost right: see whether a neighbouring place is better.
+  for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const q = best!.quad, dx = [(q[2] - q[0]) / 3, (q[3] - q[1]) / 3], dy = [(q[6] - q[0]) / 3, (q[7] - q[1]) / 3]
+    const r = read(img, scene, scene.refine(q.map((c, i) => c + u * dx[i % 2] + v * dy[i % 2])), guide)
+    const gain = lines(r) - lines(best!)
+    if (gain > 0 || (gain === 0 && scene.score(r.quad) > scene.score(best!.quad))) best = r
+  }
+  return best!
 }
 
 /** Find the face anywhere in a still photo. Slower and wider than detectFace. */
 export function locateFace(img: Pixels): FaceReading {
   const scene = new Scene(img), small = Math.min(img.width, img.height)
-  const tops: { q: number[]; s: number }[] = []
-  for (let side = small * 0.28; side <= small; side *= 1.07) {
-    let top = { q: squareQuad(img.width / 2, img.height / 2, side), s: -1 }
-    const step = Math.max(2, side * 0.04)
-    for (const angle of [0, 0.12, -0.12]) {
-      for (let cy = side / 2; cy <= img.height - side / 2 + 1; cy += step) for (let cx = side / 2; cx <= img.width - side / 2 + 1; cx += step) {
-        const q = squareQuad(cx, cy, side, angle), s = scene.score(q)
-        if (s > top.s) top = { q, s }
-      }
-    }
-    tops.push(top)
-  }
-  tops.sort((a, b) => b.s - a.s)
+  const tops = sweep(img, scene, small * 0.28, small, 1.07, 0.04, [0, 0.12, -0.12])
   const reads = tops.slice(0, 4).map((t) => read(img, scene, scene.refine(t.q), small))
   return reads.find((r) => r.found) ?? reads[0]
 }
 
-const near = (a: RGB, b: RGB) => {
-  const p = toLab(a), q = toLab(b)
-  return Math.hypot(0.6 * (p[0] - q[0]), p[1] - q[1], p[2] - q[2]) < 0.055
-}
-
-/** Turns a stream of readings into "held still long enough", and averages the frames it saw. */
-export class SteadyTracker {
-  private frames: FaceReading[] = []
+/**
+ * Takes a side as soon as a few frames in a row read the same nine colours. The cube may keep moving:
+ * agreement is about colours, not position. A less clean fit has to agree for longer.
+ */
+export class AgreementTracker {
+  private frames: { colors: RGB[]; labels: string; clean: boolean }[] = []
   private since = 0
   private misses = 0
-  constructor(private readonly holdMs = 650, private readonly minFrames = 5) {}
 
   reset(): void { this.frames = []; this.misses = 0 }
 
-  /** Progress 0..1; colours are per-channel medians over the steady frames once progress reaches 1. */
-  push(r: FaceReading, now: number): { progress: number; colors: RGB[] | null } {
+  /** `labels` are the nine colours by name. `care` multiplies the frames needed. Colours are medians over the frames that agreed. */
+  push(r: FaceReading, labels: string, now: number, care = 1): { progress: number; colors: RGB[] | null } {
     if (!r.found) {
-      if (++this.misses > 2) this.reset()
-      return { progress: this.progress(now), colors: null }
+      if (++this.misses > 3) this.reset()
+      return { progress: 0, colors: null }
     }
     this.misses = 0
     const last = this.frames[this.frames.length - 1]
-    if (last) {
-      const slack = sideOf(last.quad) * 0.05
-      const moved = r.quad.some((v, i) => Math.abs(v - last.quad[i]) > slack)
-      const same = r.colors.filter((c, i) => near(c, last.colors[i])).length >= 8
-      if (moved || !same) this.reset()
-    }
+    if (last && last.labels !== labels) this.frames = []
     if (!this.frames.length) this.since = now
-    this.frames.push(r)
-    if (this.frames.length > 12) this.frames.shift()
-    const progress = this.progress(now)
+    this.frames.push({ colors: r.colors, labels, clean: r.clean })
+    const need = (this.frames.filter((f) => f.clean).length >= 3 ? 3 : 7) * care
+    const progress = Math.min(1, this.frames.length / need, (now - this.since) / (110 * care))
     if (progress < 1) return { progress, colors: null }
-    const mid = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1]
+    const mid = (v: number[]) => v.sort((x, y) => x - y)[v.length >> 1]
     const colors = r.colors.map((_, t) => [0, 1, 2].map((k) => mid(this.frames.map((f) => f.colors[t][k]))) as unknown as RGB)
+    this.reset()
     return { progress: 1, colors }
-  }
-
-  private progress(now: number): number {
-    if (!this.frames.length) return 0
-    return Math.min(1, (now - this.since) / this.holdMs, this.frames.length / this.minFrames)
   }
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FACES, type Face, type Facelets } from '../core/cube'
-import { COLOR_INFO, type RGB } from './color'
+import { COLOR_INFO, LOW_CONFIDENCE, type RGB } from './color'
 import { Capture, type Source } from './Capture'
 import { BLANK, STEPS, blankWithCentres, partialState, type Shots } from './guide'
 import { resolveScan } from './orient'
@@ -55,6 +55,8 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
     }
     if (missing) { setShots(next); setTarget(missing.face); return }
     const r = resolveScan(FACES.map((f) => next[f]!), FACES)
+    // Nothing to ask about: straight to the solution.
+    if (!redo && r.legal && !r.ambiguous && Math.min(...r.confidence) >= LOW_CONFIDENCE) { onComplete(r.facelets); return }
     // Keep each capture under the face its centre turned out to be.
     setShots(Object.fromEntries(FACES.map((f, i) => [f, next[FACES[r.source[i]]]!])) as Shots)
     const fresh: Draft = { state: r.facelets, confidence: r.confidence, turned: FACES.filter((_, f) => r.rotations[f]), ambiguous: r.ambiguous }
@@ -76,7 +78,7 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
       {phase === 'intro' && (
         <div className="scan-intro">
           <h2>Scan your cube</h2>
-          <p>Show each of the six sides to the camera. It captures by itself when you hold still, and takes about a minute.</p>
+          <p>Show each of the six sides to the camera. Just turn it in front of the camera: each side is saved the moment it is read.</p>
           <ul>
             <li>Use bright, even light. Daylight is best.</li>
             <li>Follow the order shown, or show the sides in any order: it goes by the centre colour.</li>

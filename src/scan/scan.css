@@ -117,3 +117,5 @@
 @media (prefers-reduced-motion: reduce) { .scan * { transition: none !important; } }
 
 .scan-fix { margin: 0; font-size: 14px; text-align: center; opacity: 0.75; }
+.scan-live::before { box-shadow: 0 0 0 100vmax rgb(12 12 14 / 0.12); }
+.scan-chip { transition: none; }

@@ -1,5 +1,6 @@
 /** The order faces are shown in, the words for it, and what a captured set amounts to so far. */
 import { FACES, type Face, type Facelets } from '../core/cube'
+import { TURNED } from './orient'
 import { hueDistance, roughColor, COLOR_INFO, type RGB } from './color'
 
 export type Shots = Partial<Record<Face, RGB[]>>
@@ -64,3 +65,9 @@ export function recogniseFace(centre: RGB, expected: Face, shots: Shots): Seen {
   }
   return { face: guess.face, repeat: !!captured, sure: guess.confidence > 0.3 }
 }
+
+/** The same nine tiles, however the side is turned. */
+export const sameSide = (a: readonly RGB[], b: readonly RGB[]): boolean =>
+  hueDistance(a[4], b[4]) < 0.06 && TURNED.some((t) => t.filter((from, i) => hueDistance(a[i], b[from]) < 0.06).length >= 8)
+export const sameLabels = (a: string, b: string): boolean => TURNED.some((t) => t.every((from, i) => a[i] === b[from]))
+export const labelsOf = (colors: readonly RGB[], known: Partial<Record<Face, RGB>>): string => colors.map((c) => roughColor(c, known).face).join('')
