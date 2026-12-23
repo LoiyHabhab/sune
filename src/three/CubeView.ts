@@ -31,7 +31,7 @@ const AXES: Record<Axis, { index: 0 | 1 | 2; vector: THREE.Vector3 }> = {
 const QUARTER = Math.PI / 2
 const deg = (d: number) => (d * Math.PI) / 180
 const VIEWS: Record<'default' | 'top' | Face, { yaw: number; pitch: number }> = {
-  default: { yaw: deg(-34), pitch: deg(29) },
+  default: { yaw: deg(-39), pitch: deg(29) },
   top: { yaw: deg(-28), pitch: deg(56) },
   F: { yaw: 0, pitch: 0 },
   R: { yaw: deg(-90), pitch: 0 },
@@ -60,7 +60,7 @@ interface Drag { spec: MoveSpec; angle: number }
 interface Spring { spec: MoveSpec; t0: number; x: number; v: number; target: number }
 interface Tween { t0: number; ms: number; yaw0: number; pitch0: number; yaw1: number; pitch1: number }
 type Gesture =
-  | { kind: 'press'; id: number; x: number; y: number; point: THREE.Vector3; normal: THREE.Vector3 }
+  | { kind: 'press'; id: number; x: number; y: number; time: number; point: THREE.Vector3; normal: THREE.Vector3 }
   | { kind: 'turn'; id: number; x: number; y: number; dirX: number; dirY: number; perPixel: number; velocity: number; time: number }
   | { kind: 'orbit'; id: number; x: number; y: number; time: number }
   | { kind: 'pinch'; distance: number; zoom: number }
@@ -71,6 +71,13 @@ const springAt = (s: Spring, now: number) => {
 }
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/** The stock clearcoat takes far more light from the layer below at grazing angles than it gives back, which draws a grey line round every silhouette. */
+function softenRim(m: THREE.Material) {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(/(vec3 Fcc = [^;]+;)/, '$1\nFcc = min(Fcc, vec3(.12));')
+  }
+}
 
 /** Concentric turning tracks on the hidden faces, seen only while a layer is open. Drawn in the shader, no geometry. */
 function machineTracks(m: THREE.MeshStandardMaterial) {
@@ -356,8 +363,9 @@ export class CubeView {
     const shellMaterial = own(this.high
       ? new THREE.MeshPhysicalMaterial({ roughness: 0.48, clearcoat: 0.6, clearcoatRoughness: 0.27, vertexColors: true })
       : new THREE.MeshStandardMaterial({ roughness: 0.42, vertexColors: true }))
-    const bodyMaterial = own(new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.5 }))
-    if (this.high) machineTracks(bodyMaterial)
+    // Biased away from the viewer: its edge-on slivers otherwise win stray depth samples and pepper the shells with black.
+    const bodyMaterial = own(new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }))
+    if (this.high) { machineTracks(bodyMaterial); softenRim(shellMaterial) }
     const instanced = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => {
       const mesh = new THREE.InstancedMesh(own(g), m, n)
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
@@ -654,7 +662,7 @@ export class CubeView {
     const d = this.drag
     if (!d) return
     this.drag = null
-    const target = Math.round(d.angle / QUARTER + clamp((velocity * 130) / QUARTER, -0.95, 0.95))
+    const target = Math.round(d.angle / QUARTER + clamp((velocity * 150) / QUARTER, -0.95, 0.95))
     const v = clamp(velocity, -0.02, 0.02)
     this.release = { spec: d.spec, t0: this.clock, x: d.angle - target * QUARTER, v, target }
     if (this.reduced) this.landRelease()
@@ -714,7 +722,7 @@ export class CubeView {
       this.landRelease() // a quick second turn commits the first at once
       const hit = this.disposed || this.turn || this.queue.length ? null : this.pick(e)
       if (hit) {
-        this.gesture = { kind: 'press', id: e.pointerId, x: e.clientX, y: e.clientY, ...hit }
+        this.gesture = { kind: 'press', id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, ...hit }
         return
       }
     }
@@ -747,7 +755,7 @@ export class CubeView {
       if (!this.drag) return
       const step = ((e.clientX - g.x) * g.dirX + (e.clientY - g.y) * g.dirY) * g.perPixel
       const dt = Math.max(1, e.timeStamp - g.time)
-      const blend = 1 - Math.exp(-dt / 28)
+      const blend = 1 - Math.exp(-dt / 24)
       g.velocity += (step / dt - g.velocity) * blend
       g.x = e.clientX; g.y = e.clientY; g.time = e.timeStamp
       this.drag.angle += step
@@ -838,7 +846,10 @@ export class CubeView {
     // The surface is 1.5 from the axis, so angle = distance / 1.5 keeps the sticker under the finger.
     // On a steeply foreshortened face cap the gain, or a few pixels would fling the layer round.
     const unit = Math.max(best.px, Math.max(options[0].px, options[1].px) * 0.4)
-    return { kind: 'turn', id: g.id, x: e.clientX, y: e.clientY, dirX: best.dirX, dirY: best.dirY, perPixel: 1 / (1.5 * unit), velocity: 0, time: e.timeStamp }
+    const perPixel = 1 / (1.5 * unit)
+    // Start from the speed the finger already has, so the shortest flicks count.
+    const velocity = ((best.dirX * dx + best.dirY * dy) * perPixel) / Math.max(8, e.timeStamp - g.time)
+    return { kind: 'turn', id: g.id, x: e.clientX, y: e.clientY, dirX: best.dirX, dirY: best.dirY, perPixel, velocity, time: e.timeStamp }
   }
 
   /** For tests and tuning. */

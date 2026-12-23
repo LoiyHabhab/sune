@@ -22,6 +22,7 @@ export function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRend
       vec3 n = normalize(d);
       float front = smoothstep(-.7, .8, n.z);
       vec3 c = mix(vec3(.22, .22, .24), vec3(1.18, 1.18, 1.17), front);
+      c += .75 * smoothstep(-.8, -.97, n.z); // straight behind: what silhouettes mirror, so they do not go grey
       gl_FragColor = vec4(c * mix(.75, 1.08, smoothstep(-1., 1., n.y)), 1.); }`,
   }))
   // Softboxes with feathered edges, so their reflections have no hard outline.

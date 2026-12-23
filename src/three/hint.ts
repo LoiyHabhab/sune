@@ -94,7 +94,7 @@ export class HintArrow {
     const headLength = (0.44 + 0.06 * (layers.length - 1)) * slant
     const heads = half ? [0, headLength + 2 * KEYLINE] : [0] // how far each point sits behind the tip
     const headRun = heads[heads.length - 1] + headLength
-    let length = half ? 3.6 : 2.5, tip = Math.max(half ? 1.5 : 1.15, ARC / 2 + 0.22 + headRun)
+    let length = half ? 3.6 : 2.5, tip = Math.max(half ? 1.5 : 1.15, ARC / 2 + 0.24 + KEYLINE + 0.05 * layers.length + headRun)
     if (facing) { length = (half ? 3.6 : 1.75) * Math.min(radius, 1.35); tip = length / 2 }
     else if (flat) { length = 2.4; tip = 1.2 }
     const slide = (1 - grow) * 0.3

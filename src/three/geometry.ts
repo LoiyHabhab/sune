@@ -21,7 +21,7 @@ export function shellGeometry(kind: Kind, high: boolean): THREE.BufferGeometry {
   const outerX = kind === 'corner', outerY = kind !== 'center'
   const arcSteps = high ? 8 : 4
   const bevelSteps = high ? 6 : 3
-  const sideSteps = kind === 'center' && high ? 8 : 1
+  const sideSteps = kind === 'center' ? (high ? 8 : 4) : 1
 
   // Walk the outline counter-clockwise: per point, the arc centre, arc radius and outward angle.
   const outline: { cx: number; cy: number; r: number; phi: number }[] = []
@@ -64,12 +64,11 @@ export function shellGeometry(kind: Kind, high: boolean): THREE.BufferGeometry {
   const stop = (o: Point) => stops.get(o)!
   const crown = (p: number[]) => [p[0] * PILLOW, p[1] * PILLOW, 1]
 
-  // Outside in: lip, bevel, crowned face.
+  // Outside in: a short wall that sinks into the body beside a neighbour (nothing on a mitre), bevel, crowned face.
   ring((o) => {
     const e = onBevel(o, stop(o))
-    const down = Math.max(0, Math.sin(stop(o)) - 0.8) * 0.3
-    const mitred = stop(o) < 1.2
-    return { p: [e.p[0] - e.n[0] * 0.085, e.p[1] - e.n[1] * 0.085, e.p[2] - e.n[2] * 0.085 - down], n: e.n, shade: mitred ? 1 : 0.4 }
+    const down = Math.max(0, Math.sin(stop(o)) - 0.8) * 0.2
+    return { p: [e.p[0], e.p[1], e.p[2] - down], n: e.n, shade: down ? 0.5 : 0.7 }
   })
   for (let i = bevelSteps; i >= 0; i--) {
     const t = i / bevelSteps
@@ -81,11 +80,6 @@ export function shellGeometry(kind: Kind, high: boolean): THREE.BufferGeometry {
       const n = i ? e.n.map((v, k) => v + (k < 2 ? c[k] * (1 - t) : 0)) : c
       return { p: e.p, n, shade: 1 - 0.3 * Math.max(0, theta / (Math.PI / 2) - 0.7) / 0.3 }
     })
-  }
-  const flat = (o: (typeof outline)[number], k: number) => {
-    const e = onBevel(o, 0)
-    const p = [e.p[0] * k, e.p[1] * k, HALF]
-    return { p, n: crown(p), shade: 1 }
   }
   if (kind === 'center') {
     // The centre cap: a hairline ring where the cap lifts out for tensioning.
@@ -100,14 +94,21 @@ export function shellGeometry(kind: Kind, high: boolean): THREE.BufferGeometry {
     circle(0.275, 0.008, 0.6, 0.6)
     circle(0.268, 0, 0.5, 0.95)
     circle(0.265, 0, 0.05, 1)
-  } else ring((o) => flat(o, 0.5))
+  } else {
+    // Gather each corner's arc to one point before crossing the face, so no needle-thin triangles span it: under
+    // multisampling those shade from extrapolated values and leave stray dark pixels.
+    ring((o) => ({ p: [o.cx, o.cy, HALF], n: crown([o.cx, o.cy]), shade: 1 }))
+  }
   const rings = pos.length / 3 / n
   const centre = pos.length / 3
   pos.push(0, 0, HALF); nor.push(0, 0, 1); col.push(1, 1, 1)
+  const at = (i: number) => pos.slice(i * 3, i * 3 + 3)
+  const apart = (i: number, j: number) => { const p = at(i), q = at(j); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 1e-6 }
+  const add = (a: number, b: number, c: number) => { if (apart(a, b) && apart(b, c) && apart(c, a)) idx.push(a, b, c) }
   for (let r = 0; r < rings; r++) for (let i = 0; i < n; i++) {
     const a = r * n + i, b = r * n + ((i + 1) % n)
-    if (r === rings - 1) idx.push(a, b, centre)
-    else idx.push(a, b, b + n, a, b + n, a + n)
+    if (r === rings - 1) add(a, b, centre)
+    else { add(a, b, b + n); add(a, b + n, a + n) }
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
