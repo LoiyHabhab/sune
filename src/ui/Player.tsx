@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { algPerm, applyMove, countMoves, invertMove, type Facelets, type Move } from '../core/cube'
+import type { SolutionStep } from '../solver/types'
+import type { CubeView } from '../three/CubeView'
+import { useStored } from './store'
+import { Icon } from './Icon'
+
+const COLOR_CLASS: Record<string, string> = { U: 'white', R: 'red', F: 'green', D: 'yellow', L: 'orange', B: 'blue' }
+const CENTER: Record<string, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49 }
+/** Colour of the centre a turn belongs to, so a chip can point at the real cube. */
+const chipColor = (s: Facelets, m: Move) => { const c = CENTER[m[0].toUpperCase()]; return c === undefined ? 'none' : (COLOR_CLASS[s[c]] ?? 'none') }
+
+const WORDS: Record<string, string> = {
+  U: 'Top', D: 'Bottom', R: 'Right side', L: 'Left side', F: 'Front', B: 'Back', M: 'Middle slice, like L', E: 'Middle layer, like D', S: 'Standing slice, like F',
+  u: 'Top two layers', d: 'Bottom two layers', r: 'Right two layers', l: 'Left two layers', f: 'Front two layers', b: 'Back two layers',
+  x: 'Whole cube, like R', y: 'Whole cube, like U', z: 'Whole cube, like F',
+}
+export const describeMove = (m: Move) => `${WORDS[m[0]]}, ${m[1] === '2' ? 'half turn' : m[1] === "'" ? 'counter-clockwise' : 'clockwise'}`
+
+const SPEEDS = [['Slow', 900], ['Normal', 480], ['Fast', 220]] as const
+
+/** Plays steps on the shared 3D cube. Every position is derived from the start state, so it can never drift. */
+export function Player({ view, start, steps, autoStart = false, showSteps = true, onEnd }: { view: CubeView; start: Facelets; steps: SolutionStep[]; autoStart?: boolean; showSteps?: boolean; onEnd?: () => void }) {
+  const flat = useMemo(() => steps.flatMap((s, si) => s.moves.map((move, mi) => ({ move, si, mi }))), [steps])
+  const states = useMemo(() => flat.reduce<Facelets[]>((a, f) => [...a, applyMove(a[a.length - 1], f.move)], [start]), [flat, start])
+  const [cursor, setCursor] = useState(0)
+  const [playing, setPlaying] = useState(autoStart)
+  const [speed, setSpeed] = useStored('speed', 1)
+  const at = useRef(0)
+  const list = useRef<HTMLOListElement>(null)
+  const here = flat[Math.min(cursor, flat.length - 1)]
+  const done = cursor >= flat.length
+
+  const decorate = useCallback((c: number) => {
+    const f = flat[c]
+    if (!f) { view.setFocus(null); view.showHint(null); return }
+    const { focus, moves } = steps[f.si]
+    if (focus.length) {
+      const p = algPerm(moves.slice(0, f.mi)), want = new Set(focus)
+      view.setFocus([...p.keys()].filter((i) => want.has(p[i])))
+    } else view.setFocus(null)
+    view.showHint(f.move)
+  }, [flat, steps, view])
+
+  const jump = useCallback((c: number) => {
+    setPlaying(false)
+    at.current = c
+    setCursor(c)
+    view.setState(states[c])
+    decorate(c)
+  }, [decorate, states, view])
+
+  const step = useCallback((dir: 1 | -1, ms: number) => {
+    const from = at.current, to = from + dir
+    if (to < 0 || to > flat.length) return Promise.resolve()
+    view.finishNow()
+    if (view.state !== states[from]) view.setState(states[from])
+    view.showHint(null)
+    const move = dir > 0 ? flat[from].move : invertMove(flat[to].move)
+    at.current = to
+    setCursor(to)
+    return view.play(move, ms).then(() => {
+      if (at.current !== to) return
+      decorate(to)
+      if (to === flat.length) { setPlaying(false); onEnd?.() }
+    })
+  }, [decorate, flat, onEnd, states, view])
+
+  useEffect(() => {
+    at.current = 0
+    setCursor(0)
+    setPlaying(autoStart)
+    view.setInteractive(false)
+    view.setState(start)
+    decorate(0)
+    return () => { view.setFocus(null); view.showHint(null) }
+  }, [autoStart, decorate, start, view])
+
+  useEffect(() => {
+    if (!playing) return
+    let live = true
+    void (async () => {
+      while (live && at.current < flat.length) {
+        const before = flat[at.current].si
+        await step(1, SPEEDS[speed][1])
+        // Breathe between steps so each one reads as a unit.
+        await new Promise((r) => setTimeout(r, flat[at.current] && flat[at.current].si !== before ? 700 : speed === 0 ? 350 : 40))
+      }
+    })()
+    return () => { live = false }
+  }, [playing, speed, flat, step])
+
+  const next = () => { setPlaying(false); void step(1, Math.min(SPEEDS[speed][1], 480)) }
+  const prev = () => { setPlaying(false); void step(-1, 260) }
+  const toggle = () => { if (done) jump(0); setPlaying((p) => !p) }
+  const keys = useRef({ next, prev, toggle })
+  keys.current = { next, prev, toggle }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest('input,textarea,select')) return
+      const act = e.key === 'ArrowRight' ? 'next' : e.key === 'ArrowLeft' ? 'prev' : e.key === ' ' && !(e.target as HTMLElement).closest('button,a') ? 'toggle' : null
+      if (act) { e.preventDefault(); keys.current[act]() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    // Scroll only the list itself, never the page.
+    const ol = list.current, li = ol?.querySelector<HTMLElement>('[aria-current="step"]')
+    if (ol && li) ol.scrollTo({ top: li.offsetTop - ol.clientHeight / 2 + li.clientHeight / 2, behavior: 'smooth' })
+  }, [here?.si])
+
+  if (!flat.length) return <p className="empty">This cube is already solved.</p>
+  const cur = steps[here.si]
+  const offset = flat.findIndex((f) => f.si === here.si)
+
+  return (
+    <div className="player">
+      <section className="step-card">
+        {showSteps && <p className="step-meta">{cur.stage}, step {here.si + 1} of {steps.length}</p>}
+        <h2>{done && showSteps ? 'Solved' : cur.title}</h2>
+        <p className="step-text">{done && showSteps ? 'That is the whole solve. Go back through any step, or try another method on the same cube.' : cur.text}</p>
+        <div className="chips" role="group" aria-label="Moves in this step">
+          {cur.moves.map((m, i) => {
+            const n = offset + i
+            return <button key={n} className={`chip c-${chipColor(states[n], m)}${n < cursor ? ' past' : ''}`} aria-current={n === cursor || undefined} aria-label={`${m}: ${describeMove(m)}`} onClick={() => jump(n)}>{m}</button>
+          })}
+        </div>
+        <p className="move-words" aria-live="polite">{done ? '\u00a0' : `Next: ${flat[cursor].move}. ${describeMove(flat[cursor].move)}.`}</p>
+      </section>
+      <div className="transport">
+        <button className="icon" onClick={() => jump(cursor > offset ? offset : Math.max(0, flat.findIndex((f) => f.si === Math.max(0, here.si - 1))))} aria-label="Back to start of step"><Icon name="start" /></button>
+        <button className="icon" onClick={prev} disabled={!cursor} aria-label="Previous move"><Icon name="prev" /></button>
+        <button className="icon main" onClick={toggle} aria-label={playing ? 'Pause' : done ? 'Play again' : 'Play'}><Icon name={playing ? 'pause' : done ? 'again' : 'play'} /></button>
+        <button className="icon" onClick={next} disabled={done} aria-label="Next move"><Icon name="next" /></button>
+        <button className="speed" onClick={() => setSpeed((speed + 1) % 3)} aria-label={`Speed: ${SPEEDS[speed][0]}. Change`}>{SPEEDS[speed][0]}</button>
+      </div>
+      {showSteps && (
+        <ol className="steps" ref={list}>
+          {steps.map((s, i) => (
+            <li key={i} aria-current={i === here.si && !done ? 'step' : undefined} className={i < here.si || done ? 'past' : ''}>
+              {(i === 0 || steps[i - 1].stage !== s.stage) && <h3>{s.stage}<span>{countMoves(steps.filter((x) => x.stage === s.stage).flatMap((x) => x.moves)) || ''}</span></h3>}
+              <button onClick={() => jump(flat.findIndex((f) => f.si === i))}><b>{s.title}</b><code>{s.moves.join(' ')}</code></button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { SOLVED, invertMove, isRotation, isSolved, type Move } from '../core/cube'
+import { newScramble } from '../solver/client'
+import type { CubeView } from '../three/CubeView'
+import { Icon } from './Icon'
+import { NO_SOLVES, averageOf, formatMs, timeOf, useStored, type SolveRecord } from './store'
+
+type Phase = 'free' | 'scrambling' | 'ready' | 'running' | 'solved'
+const PAD: Move[] = ['U', 'D', 'L', 'R', 'F', 'B']
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; registerOnMove: (fn: ((m: Move) => void) | null) => void; onSolveThis: () => void }) {
+  const [phase, setPhase] = useState<Phase>('free')
+  const [history, setHistory] = useState<Move[]>([])
+  const [elapsed, setElapsed] = useState(0)
+  const [prime, setPrime] = useState(false)
+  const [error, setError] = useState('')
+  const [solves, setSolves] = useStored<SolveRecord[]>('solves', NO_SOLVES)
+  const phaseRef = useRef(phase); phaseRef.current = phase
+  const t0 = useRef(0), turns = useRef(0), scramble = useRef(''), alive = useRef(true)
+
+  /** Called once per turn, after it is on the cube. */
+  const landed = useCallback((m: Move, undo = false) => {
+    setHistory((h) => (undo ? h.slice(0, -1) : [...h, m]))
+    if (!isRotation(m)) turns.current++
+    if (phaseRef.current === 'ready' && !isRotation(m)) { t0.current = performance.now(); phaseRef.current = 'running'; setPhase('running') }
+    if (phaseRef.current === 'running' && isSolved(view.state)) {
+      const ms = performance.now() - t0.current
+      phaseRef.current = 'solved'
+      setElapsed(ms); setPhase('solved'); view.celebrate()
+      setSolves((s) => [...s, { at: Date.now(), ms, kind: 'virtual', scramble: scramble.current, turns: turns.current }])
+    }
+  }, [setSolves, view])
+
+  const turn = useCallback((m: Move, undo = false) => {
+    if (phaseRef.current === 'scrambling') return
+    void view.play(m, 150).then(() => { if (alive.current) landed(m, undo) })
+  }, [landed, view])
+
+  useEffect(() => {
+    alive.current = true
+    view.setInteractive(true)
+    registerOnMove(landed)
+    return () => { alive.current = false; registerOnMove(null); view.finishNow(); view.setInteractive(false) }
+  }, [landed, registerOnMove, view])
+
+  useEffect(() => {
+    if (phase !== 'running') return
+    let raf = 0
+    const tick = () => { setElapsed(performance.now() - t0.current); raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [phase])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement).closest('input,textarea,select')) return
+      const k = e.key.toLowerCase()
+      if (/^[urfdlbmesxyz]$/.test(k)) turn((/[urfdlbmes]/.test(k) ? k.toUpperCase() : k) + (e.shiftKey ? "'" : ''))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [turn])
+
+  async function start() {
+    setPhase('scrambling'); phaseRef.current = 'scrambling'
+    setHistory([]); setElapsed(0); setError(''); turns.current = 0
+    view.setInteractive(false)
+    try {
+      const moves = await newScramble()
+      if (!alive.current) return
+      scramble.current = moves.join(' ')
+      view.setState(SOLVED)
+      const ms = reducedMotion() ? 0 : 75
+      for (const m of moves) { if (!alive.current) return; await view.play(m, ms) }
+      phaseRef.current = 'ready'; setPhase('ready')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not scramble.'); phaseRef.current = 'free'; setPhase('free')
+    }
+    if (alive.current) view.setInteractive(true)
+  }
+  const undo = () => { const m = history[history.length - 1]; if (m) turn(invertMove(m), true) }
+  const reset = () => { view.setState(SOLVED); setHistory([]); setElapsed(0); phaseRef.current = 'free'; setPhase('free') }
+
+  const mine = solves.filter((s) => s.kind === 'virtual')
+  const avg = averageOf(mine, 5)
+  return (
+    <div className="pane play">
+      <p className={`clock ${phase}`} role="timer">{formatMs(elapsed)}</p>
+      <p className="clock-note">{{
+        free: 'Drag a face to turn it. Drag beside the cube to look around.',
+        scrambling: 'Scrambling',
+        ready: 'Look it over. The clock starts with your first turn.',
+        running: `${history.length} turns`,
+        solved: `Solved in ${turns.current} turns.`,
+      }[phase]}</p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="row">
+        <button className="btn primary" onClick={start} disabled={phase === 'scrambling'}>{phase === 'free' ? 'Scramble and play' : 'New scramble'}</button>
+        <button className="btn" onClick={onSolveThis} disabled={phase === 'scrambling'}>Show me how</button>
+      </div>
+      <div className="pad" role="group" aria-label="Turn a face">
+        {PAD.map((f) => <button key={f} onClick={() => turn(f + (prime ? "'" : ''))} disabled={phase === 'scrambling'}>{f}{prime ? "'" : ''}</button>)}
+        <button className="mod" aria-pressed={prime} onClick={() => setPrime(!prime)}>Reverse</button>
+        <button className="mod" onClick={undo} disabled={!history.length || phase === 'scrambling'}><Icon name="undo" />Undo</button>
+        <button className="mod" onClick={reset} disabled={phase === 'scrambling'}>Reset</button>
+      </div>
+      <dl className="stats">
+        <div><dt>Best</dt><dd>{mine.length ? formatMs(Math.min(...mine.map(timeOf))) : '–'}</dd></div>
+        <div><dt>Average of 5</dt><dd>{avg === null ? '–' : formatMs(avg)}</dd></div>
+        <div><dt>Solves</dt><dd>{mine.length}</dd></div>
+      </dl>
+      <p className="hint-keys">Keyboard: U D L R F B turn a face, M E S the slices, X Y Z the whole cube. Hold Shift to reverse.</p>
+    </div>
+  )
+}

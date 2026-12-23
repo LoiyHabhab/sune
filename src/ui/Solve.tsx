@@ -1,0 +1,65 @@
+import { useEffect, useState } from 'react'
+import { isSolved, type Facelets } from '../core/cube'
+import { randomCube } from '../core/pieces'
+import { solveAsync } from '../solver/client'
+import type { Method, Solution } from '../solver/types'
+import type { CubeView } from '../three/CubeView'
+import { Player } from './Player'
+import { useStored } from './store'
+
+const METHODS: { id: Method; name: string; about: string }[] = [
+  { id: 'beginner', name: 'Easy', about: 'Layer by layer. Long, but only a handful of short patterns to remember.' },
+  { id: 'cfop2', name: 'CFOP, 2-look', about: 'The speedsolving method with 16 last-layer algorithms. The best next step after the easy way.' },
+  { id: 'cfop', name: 'CFOP, full', about: 'What most fast solvers use: all 57 OLL and 21 PLL cases, one look each.' },
+  { id: 'shortest', name: 'Computer', about: 'About 20 turns found by search. Nothing to learn, but it is the quickest way to fix a cube.' },
+]
+
+export function Solve({ view, cube, onCube, onScan }: { view: CubeView; cube: Facelets | null; onCube: (s: Facelets) => void; onScan: () => void }) {
+  const [method, setMethod] = useStored<Method>('method', 'beginner')
+  const [solution, setSolution] = useState<Solution | null>(null)
+  const [error, setError] = useState('')
+  const [turns, setTurns] = useState<Partial<Record<Method, number>>>({})
+
+  useEffect(() => { if (cube) view.setState(cube); view.setInteractive(false) }, [cube, view])
+  useEffect(() => {
+    if (!cube) return
+    let live = true
+    setError(''); setTurns({})
+    // Every method is solved up front so their lengths can be compared.
+    for (const m of METHODS) solveAsync(cube, m.id).then((s) => { if (live) setTurns((t) => ({ ...t, [m.id]: s.turns })) }, () => {})
+    return () => { live = false }
+  }, [cube])
+  useEffect(() => {
+    if (!cube) return
+    let live = true
+    setSolution(null)
+    solveAsync(cube, method).then((s) => { if (live) setSolution(s) }, (e: Error) => { if (live) setError(e.message) })
+    return () => { live = false }
+  }, [cube, method])
+
+  if (!cube) return (
+    <div className="pane intro">
+      <h1>Solve the cube in your hands</h1>
+      <p>Show each side to your camera. Then follow the solution on the 3D cube, one turn at a time, the easy way or the fast way.</p>
+      <div className="row">
+        <button className="btn primary" onClick={onScan}>Scan my cube</button>
+        <button className="btn" onClick={() => onCube(randomCube())}>Try a random cube</button>
+      </div>
+      <p className="note">The camera picture stays on your device.</p>
+    </div>
+  )
+  return (
+    <div className="pane solve">
+      <div className="methods" role="radiogroup" aria-label="Method">
+        {METHODS.map((m) => <button key={m.id} role="radio" aria-checked={m.id === method} onClick={() => setMethod(m.id)}><b>{m.name}</b><span>{turns[m.id] === undefined ? '\u00a0' : `${turns[m.id]} turns`}</span></button>)}
+      </div>
+      <p className="note">{METHODS.find((m) => m.id === method)!.about}</p>
+      {!isSolved(cube) && <p className="hold">Start with <b>white on top</b> and <b>green facing you</b>.</p>}
+      {error ? <p className="error" role="alert">{error}</p> : solution ? <Player key={method + cube} view={view} start={solution.start} steps={solution.steps} onEnd={() => view.celebrate()} /> : <p className="note">Working it out</p>}
+      <div className="row foot">
+        <button className="btn" onClick={onScan}>Scan a cube</button>
+        <button className="btn" onClick={() => onCube(randomCube())}>Random cube</button>
+      </div>
+    </div>
+  )
+}

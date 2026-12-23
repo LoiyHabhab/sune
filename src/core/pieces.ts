@@ -1,14 +1,14 @@
 import { FACES, STICKERS, applyAlg, type Facelets, type Move, type Perm } from './cube'
 
 /** Sticker indices grouped by cubie: 8 corners (U/D sticker first, then clockwise) and 12 edges. Kociemba numbering. */
-export const CORNERS = [
+export const CORNERS: readonly (readonly number[])[] = [
   [8, 9, 20], [6, 18, 38], [0, 36, 47], [2, 45, 11],
   [29, 26, 15], [27, 44, 24], [33, 53, 42], [35, 17, 51],
-] as const // URF UFL ULB UBR DFR DLF DBL DRB
-export const EDGES = [
+] // URF UFL ULB UBR DFR DLF DBL DRB
+export const EDGES: readonly (readonly number[])[] = [
   [5, 10], [7, 19], [3, 37], [1, 46], [32, 16], [28, 25], [30, 43], [34, 52],
   [23, 12], [21, 41], [50, 39], [48, 14],
-] as const // UR UF UL UB DR DF DL DB FR FL BL BR
+] // UR UF UL UB DR DF DL DB FR FL BL BR
 export const CENTERS = [4, 13, 22, 31, 40, 49] as const
 
 export interface CubieState { cp: number[]; co: number[]; ep: number[]; eo: number[] }
