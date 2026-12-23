@@ -27,7 +27,7 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
   const [playing, setPlaying] = useState(autoStart)
   const [speed, setSpeed] = useStored('speed', 1)
   const at = useRef(0)
-  const list = useRef<HTMLOListElement>(null)
+  const list = useRef<HTMLOListElement>(null), card = useRef<HTMLElement>(null)
   const here = flat[Math.min(cursor, flat.length - 1)]
   const done = cursor >= flat.length
 
@@ -108,7 +108,7 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
   useEffect(() => {
     // Scroll only the list itself, never the page.
     const ol = list.current, li = ol?.querySelector<HTMLElement>('[aria-current="step"]')
-    if (ol && li) ol.scrollTo({ top: li.offsetTop - ol.clientHeight / 2 + li.clientHeight / 2, behavior: 'smooth' })
+    if (ol && li && ol.scrollHeight > ol.clientHeight) ol.scrollTo({ top: li.offsetTop - ol.clientHeight / 2 + li.clientHeight / 2, behavior: 'smooth' })
   }, [here?.si])
 
   if (!flat.length) return <p className="empty">This cube is already solved.</p>
@@ -117,7 +117,7 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
 
   return (
     <div className="player">
-      <section className="step-card">
+      <section className="step-card" ref={card}>
         {showSteps && <p className="step-meta">{cur.stage}, step {here.si + 1} of {steps.length}</p>}
         <h2>{done && showSteps ? 'Solved' : cur.title}</h2>
         <p className="step-text">{done && showSteps ? 'That is the whole solve. Go back through any step, or try another method on the same cube.' : cur.text}</p>
@@ -141,7 +141,7 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
           {steps.map((s, i) => (
             <li key={i} aria-current={i === here.si && !done ? 'step' : undefined} className={i < here.si || done ? 'past' : ''}>
               {(i === 0 || steps[i - 1].stage !== s.stage) && <h3>{s.stage}<span>{countMoves(steps.filter((x) => x.stage === s.stage).flatMap((x) => x.moves)) || ''}</span></h3>}
-              <button onClick={() => jump(flat.findIndex((f) => f.si === i))}><b>{s.title}</b><code>{s.moves.join(' ')}</code></button>
+              <button onClick={() => { jump(flat.findIndex((f) => f.si === i)); card.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }}><b>{s.title}</b><code>{s.moves.join(' ')}</code></button>
             </li>
           ))}
         </ol>

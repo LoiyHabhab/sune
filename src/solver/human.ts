@@ -233,7 +233,7 @@ function flip(rec: Recorder, text: string) {
 export function solveCfop(s: Facelets, twoLook: boolean): SolutionStep[] {
   const start = identify(s), rec = new Recorder(start)
   if (s === SOLVED) return []
-  flip(rec, 'Turn the whole cube upside down, keeping green in front. White goes to the bottom and stays there, so you never have to look for it.')
+  flip(rec, 'Start with white on top and green facing you. Turn the whole cube upside down, keeping green in front. White goes to the bottom and stays there, so you never have to look for it.')
   const cross = solveCross(rec.p)
   if (cross.length) {
     rec.add({
@@ -278,7 +278,7 @@ const has = (p: Perm, slot: readonly number[], color: number) => slot.some((i) =
 export function solveBeginner(s: Facelets): SolutionStep[] {
   const start = identify(s), rec = new Recorder(start)
   if (s === SOLVED) return []
-  flip(rec, 'Turn the whole cube upside down, keeping green in front. Yellow is now on top and white on the bottom. Hold it this way for the whole solve.')
+  flip(rec, 'Start with white on top and green facing you. Turn the whole cube upside down, keeping green in front. Yellow is now on top and white on the bottom. Hold it this way for the whole solve.')
 
   // Daisy: white petals around the yellow centre. Skipped when the cross is already there.
   if (!all(rec.p, CROSS)) {
