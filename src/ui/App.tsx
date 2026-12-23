@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { SOLVED, applyAlg, invertAlg, isSolved, parseAlg, type Facelets, type Move } from '../core/cube'
+import { FACES, SOLVED, applyAlg, invertAlg, isSolved, parseAlg, type Facelets, type Move } from '../core/cube'
 import { normalizeRotation, randomCube } from '../core/pieces'
 import { Scanner } from '../scan/Scanner'
 import { warm } from '../solver/client'
@@ -21,6 +21,7 @@ export function App() {
   const [cube, setCube] = useState<Facelets | null>(null)
   const [sound, setSound] = useStored('sound', true)
   const host = useRef<HTMLDivElement>(null), pane = useRef<HTMLElement>(null)
+  const swing = useRef(0)
   const onMove = useRef<((m: Move) => void) | null>(null)
   const page = NAV.some(([k]) => k === route[0]) || route[0] === 'scan' ? route[0] : 'solve'
 
@@ -38,6 +39,7 @@ export function App() {
   // Each screen starts from a settled camera and a clean cube.
   useEffect(() => {
     if (!view) return
+    clearTimeout(swing.current)
     view.setView('default', 500)
     if (page === 'play') view.setState(SOLVED)
     if (page === 'scan') { view.setInteractive(false); view.setState('.'.repeat(54)) }
@@ -45,12 +47,22 @@ export function App() {
   }, [page, view, cube])
 
   const register = useCallback((fn: ((m: Move) => void) | null) => { onMove.current = fn }, [])
+  /** Fill in the side just scanned and swing round to show it, then come back. */
+  const scanned = (s: Facelets) => {
+    const old = view!.state
+    view!.setState(s)
+    const changed = FACES.filter((_, f) => s.slice(f * 9, f * 9 + 9) !== old.slice(f * 9, f * 9 + 9))
+    clearTimeout(swing.current)
+    if (changed.length !== 1) return view!.setView('default')
+    view!.setView(changed[0], 450)
+    swing.current = window.setTimeout(() => view!.setView('default', 600), 1300)
+  }
   const solveFrom = (s: Facelets) => { setCube(s); location.hash = 'solve' }
   const showHow = () => { view!.finishNow(); const s = view!.state; solveFrom(isSolved(s) ? randomCube() : applyAlg(s, normalizeRotation(s))) }
 
   let body: ReactNode = null
   if (view) {
-    if (page === 'scan') body = <div className="pane"><Scanner onProgress={(s) => view.setState(s)} onComplete={solveFrom} onCancel={() => { location.hash = 'solve' }} /></div>
+    if (page === 'scan') body = <div className="pane"><Scanner onProgress={scanned} onComplete={solveFrom} onCancel={() => { location.hash = 'solve' }} /></div>
     else if (page === 'play') body = <Play view={view} registerOnMove={register} onSolveThis={showHow} />
     else if (page === 'timer') body = <Timer view={view} />
     else if (page === 'learn') body = <Learn view={view} path={route.slice(1)} />

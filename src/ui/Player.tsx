@@ -12,9 +12,9 @@ const CENTER: Record<string, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49
 const chipColor = (s: Facelets, m: Move) => { const c = CENTER[m[0].toUpperCase()]; return c === undefined ? 'none' : (COLOR_CLASS[s[c]] ?? 'none') }
 
 const WORDS: Record<string, string> = {
-  U: 'Top', D: 'Bottom', R: 'Right side', L: 'Left side', F: 'Front', B: 'Back', M: 'Middle slice, like L', E: 'Middle layer, like D', S: 'Standing slice, like F',
+  U: 'Top', D: 'Bottom', R: 'Right side', L: 'Left side', F: 'Front', B: 'Back', M: 'Middle slice, the way L turns', E: 'Middle layer, the way D turns', S: 'Standing slice, the way F turns',
   u: 'Top two layers', d: 'Bottom two layers', r: 'Right two layers', l: 'Left two layers', f: 'Front two layers', b: 'Back two layers',
-  x: 'Whole cube, like R', y: 'Whole cube, like U', z: 'Whole cube, like F',
+  x: 'Whole cube, the way R turns', y: 'Whole cube, the way U turns', z: 'Whole cube, the way F turns',
 }
 export const describeMove = (m: Move) => `${WORDS[m[0]]}, ${m[1] === '2' ? 'half turn' : m[1] === "'" ? 'counter-clockwise' : 'clockwise'}`
 
