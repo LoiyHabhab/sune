@@ -2,7 +2,8 @@ import { appendFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FACES, SOLVED, applyAlg, type Face, type Facelets } from '../src/core/cube'
 import { randomCube } from '../src/core/pieces'
-import { LOW_CONFIDENCE, classifyCube, sampleTile, type RGB } from '../src/scan/color'
+import { LOW_CONFIDENCE, classifyCube, roughColor, sampleCentre, sampleTile, type RGB } from '../src/scan/color'
+import { recogniseFace } from '../src/scan/guide'
 import { orientFaces, resolveScan, turnFaces } from '../src/scan/orient'
 import { cheapestLegalCube } from '../src/scan/legal'
 import { ROI_SCALE, ROI_SIZE, SteadyTracker, detectFace, locateFace } from '../src/scan/detect'
@@ -255,5 +256,48 @@ describe('finding the face', () => {
     for (let i = 0; i < 20 && at < 0; i++) if (t.push(still, 2000 + i * 80).colors) at = i * 80
     expect(at).toBeGreaterThanOrEqual(560)
     expect(at).toBeLessThanOrEqual(720)
+  })
+})
+
+describe('naming one side', () => {
+  const PALETTES: Record<string, Record<string, RGB>> = {
+    stickers: { U: [236, 236, 232], R: [186, 22, 38], F: [0, 152, 76], D: [248, 212, 30], L: [250, 104, 24], B: [6, 78, 178] },
+    stickerless: { U: [240, 240, 240], R: [214, 34, 44], F: [40, 190, 70], D: [240, 230, 50], L: [255, 125, 30], B: [30, 110, 215] },
+  }
+  const pair: Record<string, string> = { R: 'L', L: 'R', U: 'D', D: 'U', F: 'F', B: 'B' }
+  const lin = (v: number) => (v / 255) ** 2.2, out = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)) ** (1 / 2.2))
+  it('never takes one colour for an unrelated one, whichever side was asked for', () => {
+    let total = 0, unsure = 0
+    const wrong: string[] = []
+    for (const [set, colours] of Object.entries(PALETTES)) for (const light of [[1, 1, 1], [1, 0.93, 0.78], [1, 0.87, 0.66], [0.9, 0.97, 1], [0.95, 1, 0.92]])
+      for (const exposure of [0.15, 0.35, 0.7, 1]) for (const haze of [0, 0.03, 0.06]) for (const [face, c] of Object.entries(colours)) for (const want of 'URFDLB') {
+        const seen = c.map((v, k) => out((lin(v) * (1 - haze) + haze) * light[k] * exposure)) as unknown as RGB
+        const r = recogniseFace(seen, want as Face, {})
+        total++
+        if (!r.sure) unsure++
+        else if (r.face !== face && r.face !== pair[face]) wrong.push(`${set} ${face} as ${r.face} ${seen}`)
+      }
+    report(`naming: ${total} readings, ${unsure} unsure, ${wrong.length} wrong`)
+    expect([...new Set(wrong)]).toEqual([])
+    expect(unsure / total).toBeLessThan(0.06)
+  })
+  it('knows white in warm lamp light, as measured on a real cube, and is not misled by a bad capture', () => {
+    for (const c of [[232, 224, 205], [224, 208, 183], [216, 201, 170], [150, 138, 118]] as RGB[]) for (const want of 'URFLB') {
+      expect(recogniseFace(c, want as Face, {})).toMatchObject({ face: 'U', sure: true })
+      expect(recogniseFace(c, want as Face, { F: Array(9).fill([222, 208, 180]) as RGB[] }).face).toBe('U')
+    }
+  })
+  it('reads a real yellow side in lamp light, even after white was saved as green and red', () => {
+    const tiles: RGB[] = [[216, 36, 30], [221, 47, 24], [254, 98, 10], [71, 125, 194], [223, 213, 21], [67, 159, 75], [169, 164, 17], [162, 157, 13], [153, 151, 13]]
+    const bad = { F: [222, 208, 180], R: [222, 208, 180], U: [200, 190, 160] } as Partial<Record<Face, RGB>>
+    for (const known of [{}, bad]) expect(tiles.map((c) => roughColor(c, known).face).join('')).toBe('RRLBDFDDD')
+  })
+  it('reads the colour of a centre around its logo', () => {
+    const size = 60, data = new Uint8ClampedArray(size * size * 4)
+    for (let i = 0; i < size * size; i++) {
+      const x = i % size, y = Math.floor(i / size), logo = x > 18 && x < 34 && y > 20 && y < 40
+      data.set([...(logo ? [70, 140, 205] : [216, 201, 170]), 255], i * 4)
+    }
+    expect(recogniseFace(sampleCentre({ data, width: size, height: size }, 30, 30, 16), 'F', {})).toMatchObject({ face: 'U', sure: true })
   })
 })

@@ -2,7 +2,7 @@
  * Is a cube face in front of the camera, and where exactly? Scores a 3x3 grid by two things a cube
  * face has and most scenes lack together: nine flat tiles, and edges along every grid line.
  */
-import { sampleTile, toLab, type Pixels, type RGB } from './color'
+import { sampleCentre, sampleTile, toLab, type Pixels, type RGB } from './color'
 
 /** Corners in image pixels: top left, top right, bottom right, bottom left, as x,y pairs. */
 export type Quad = readonly number[]
@@ -171,7 +171,10 @@ const accept = (m: { flat: number; inner: number; outer: number }) => m.flat >= 
 
 export function sampleQuad(img: Pixels, q: Quad): RGB[] {
   const half = (sideOf(q) / 3) * 0.27
-  return Array.from({ length: 9 }, (_, i) => sampleTile(img, ...point(q, ((i % 3) + 0.5) / 3, (Math.floor(i / 3) + 0.5) / 3), half))
+  return Array.from({ length: 9 }, (_, i) => {
+    const [x, y] = point(q, ((i % 3) + 0.5) / 3, (Math.floor(i / 3) + 0.5) / 3)
+    return i === 4 ? sampleCentre(img, x, y, half * 1.25) : sampleTile(img, x, y, half)
+  })
 }
 
 function read(img: Pixels, scene: Scene, q: Quad, guide: number): FaceReading {

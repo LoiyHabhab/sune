@@ -108,6 +108,7 @@ export function Capture(p: CaptureProps) {
           )
         })}
       </div>
+      {FACES.some((f) => shots[f]) && <p className="scan-fix">Something saved wrong? Tap that side to scan it again.</p>}
       {!(source === 'camera' && cam.status === 'error') && <div className="scan-alt">
         <button type="button" className="scan-link" onClick={() => p.onSource(source === 'camera' ? 'photo' : 'camera')}>{source === 'camera' ? 'Use photos' : 'Use live camera'}</button>
         <button type="button" className="scan-link" onClick={p.onManual}>Enter by hand</button>
@@ -149,7 +150,8 @@ function CameraStage({ shots, target, onShot, onSource, onManual, say, cam, mirr
       if (r.found) {
         const seen = recogniseFace(r.colors[4], want, have)
         if (r.size < 0.74) { hint = 'Move a little closer'; tracker.reset() }
-        else if (seen.repeat || (latest.current.redo && seen.face !== want)) { hint = `${seen.repeat ? 'Got' : 'That is'} ${COLOR_INFO[seen.face].name}. Now show ${COLOR_INFO[want].name}.`; tracker.reset() }
+        else if (!seen.sure) { hint = `Centre colour unclear. Add light, or press the button if this is ${COLOR_INFO[want].name}.`; tracker.reset() }
+        else if (seen.repeat || (latest.current.redo && seen.face !== want)) { hint = `${seen.repeat ? 'Already have' : 'That is'} ${COLOR_INFO[seen.face].name}. Now show ${COLOR_INFO[want].name}.`; tracker.reset() }
         else if (now < quiet) hint = 'Hold still'
         else {
           const s = tracker.push(r, now)
@@ -176,7 +178,7 @@ function CameraStage({ shots, target, onShot, onSource, onManual, say, cam, mirr
     const r = detectFace(img)
     const colors = r.found ? r.colors : sampleQuad(img, CENTRED)
     const seen = recogniseFace(colors[4], target, shots)
-    take(seen.repeat || redo ? target : seen.face, colors)
+    take(seen.repeat || redo || !seen.sure ? target : seen.face, colors)
   }
 
   if (cam.status === 'error') {

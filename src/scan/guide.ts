@@ -41,16 +41,26 @@ export function partialState(shots: Shots): Facelets {
 }
 
 const ALIKE: Partial<Record<Face, Face>> = { R: 'L', L: 'R', U: 'D', D: 'U' }
+export interface Seen {
+  face: Face
+  /** This side is already captured. */
+  repeat: boolean
+  /** False when the centre cannot be named: never capture that by itself. */
+  sure: boolean
+}
 /**
- * Which face is in view. Trusts the guided order unless the centre clearly says otherwise, and never
- * argues over red against orange or white against yellow: the final reading settles those.
+ * Which face is in view, by its own centre colour. Sides may come in any order. What was asked for
+ * only settles red against orange and white against yellow when those are close, never anything else:
+ * the final reading compares all six centres and sorts such pairs out.
  */
-export function recogniseFace(centre: RGB, expected: Face, shots: Shots): { face: Face; repeat: boolean } {
+export function recogniseFace(centre: RGB, expected: Face, shots: Shots): Seen {
   const known = knownCentres(shots)
   delete known[expected]
-  const repeat = (Object.keys(known) as Face[]).find((f) => hueDistance(centre, known[f]!) < 0.03)
-  const guess = roughColor(centre, known)
-  if (repeat && guess.face === repeat) return { face: repeat, repeat: true }
-  if (guess.face === expected || ALIKE[expected] === guess.face || guess.confidence < 0.4) return { face: expected, repeat: false }
-  return { face: guess.face, repeat: !!shots[guess.face] }
+  const guess = roughColor(centre, known), captured = known[guess.face]
+  if (guess.face === expected) return { face: expected, repeat: false, sure: guess.confidence > 0.2 }
+  if (ALIKE[expected] === guess.face) {
+    if (captured && hueDistance(centre, captured) < 0.03) return { face: guess.face, repeat: true, sure: true }
+    if (captured || guess.confidence < 0.55) return { face: expected, repeat: false, sure: true }
+  }
+  return { face: guess.face, repeat: !!captured, sure: guess.confidence > 0.3 }
 }

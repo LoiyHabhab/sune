@@ -91,14 +91,54 @@ export function sampleTile(img: Pixels, cx: number, cy: number, half: number): R
   return [0, 1, 2].map((k) => median(mid.map((p) => p[k]))) as unknown as RGB
 }
 
+/** Colour of a centre, which may carry a logo: the shade most of the tile agrees on, not a mix of it and the print. */
+export function sampleCentre(img: Pixels, cx: number, cy: number, half: number): RGB {
+  const { data, width, height } = img, px: { c: RGB; lab: Lab }[] = []
+  const step = Math.max(1, half / 7)
+  for (let y = cy - half; y <= cy + half; y += step) for (let x = cx - half; x <= cx + half; x += step) {
+    const xi = Math.round(x), yi = Math.round(y)
+    if (xi < 0 || yi < 0 || xi >= width || yi >= height) continue
+    const i = (yi * width + xi) * 4, c: RGB = [data[i], data[i + 1], data[i + 2]]
+    if (Math.max(...c) > 28) px.push({ c, lab: toLab(c) })
+  }
+  let best: typeof px = []
+  for (let i = 0; i < px.length; i += 3) {
+    const p = px[i].lab
+    const alike = px.filter(({ lab: q }) => Math.hypot(0.5 * (p[0] - q[0]), p[1] - q[1], p[2] - q[2]) < 0.045)
+    if (alike.length > best.length) best = alike
+  }
+  if (best.length < 12) return sampleTile(img, cx, cy, half)
+  return [0, 1, 2].map((k) => median(best.map((p) => p.c[k]))) as unknown as RGB
+}
+
 // ---------------------------------------------------------------- live reading
 
-/** Quick guess for the overlay. `known` holds centres already captured, which beat the generic references. */
+/**
+ * Where each colour sits by hue angle (degrees, OKLab) and how strong it must be to be that colour.
+ * Angles hold up in dim or hazy light, where the distance to a typical colour does not.
+ */
+const HUES: Partial<Record<Face, { angle: number; chroma: number }>> = {
+  R: { angle: 22, chroma: 0.17 }, L: { angle: 46, chroma: 0.15 }, D: { angle: 96, chroma: 0.13 }, F: { angle: 152, chroma: 0.1 }, B: { angle: 257, chroma: 0.11 },
+}
+const turnBetween = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180)
+const angleOf = (h: readonly [number, number]) => (Math.atan2(h[1], h[0]) * 180) / Math.PI
+
+/**
+ * Names one colour on its own merits. `known` holds centres already captured: they shift a colour's
+ * angle a little, but never far from where that colour can be, so one bad capture cannot spread.
+ */
 export function roughColor(c: RGB, known: Partial<Record<Face, RGB>> = {}): { face: Face; confidence: number } {
-  const L = toLab(c)[0]
+  const h = hueOf(c), chroma = Math.hypot(h[0], h[1]), angle = angleOf(h)
   const d = FACES.map((f) => {
-    const ref = known[f] ?? REFERENCE[f]
-    return hueDistance(c, ref) + 0.12 * Math.abs(L - toLab(ref)[0])
+    const hue = HUES[f]
+    // White under indoor light leans yellow, so its middle sits slightly that way.
+    if (!hue) {
+      const w = known.U && hueOf(known.U), at = w && Math.hypot(w[0], w[1]) < 0.12 ? w : [0.002, 0.025]
+      return Math.hypot(h[0] - at[0], h[1] - at[1]) / 0.055
+    }
+    const k = known[f] && hueOf(known[f]!), mine = k && Math.hypot(k[0], k[1]) > hue.chroma * 0.8 ? angleOf(k) : hue.angle
+    const target = turnBetween(mine, hue.angle) < 18 ? mine : hue.angle
+    return Math.hypot(turnBetween(angle, target) / 13, Math.max(0, hue.chroma - chroma) / 0.035)
   })
   const order = [0, 1, 2, 3, 4, 5].sort((a, b) => d[a] - d[b])
   return { face: FACES[order[0]], confidence: Math.max(0, 1 - d[order[0]] / (d[order[1]] + 1e-9)) }

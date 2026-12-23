@@ -115,3 +115,5 @@
 .scan-ok strong { color: var(--scan-good); }
 
 @media (prefers-reduced-motion: reduce) { .scan * { transition: none !important; } }
+
+.scan-fix { margin: 0; font-size: 14px; text-align: center; opacity: 0.75; }

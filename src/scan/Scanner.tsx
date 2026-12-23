@@ -79,7 +79,7 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
           <p>Show each of the six sides to the camera. It captures by itself when you hold still, and takes about a minute.</p>
           <ul>
             <li>Use bright, even light. Daylight is best.</li>
-            <li>Start with the white centre on top and green facing the camera.</li>
+            <li>Follow the order shown, or show the sides in any order: it goes by the centre colour.</li>
             <li>Pictures stay on this device.</li>
           </ul>
           <button type="button" className="scan-button scan-primary" onClick={() => begin('camera')}>Start camera</button>
