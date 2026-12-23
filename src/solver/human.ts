@@ -44,15 +44,24 @@ class Recorder {
     this.p = run(this.p, step.moves)
   }
   finish(start: Perm): SolutionStep[] {
-    // A trailing U and the next step's leading U are one turn of the hand: give it to the next step.
-    for (let i = 1; i < this.steps.length; i++) {
-      const a = this.steps[i - 1], b = this.steps[i]
-      a.moves = simplify(a.moves)
-      while (a.moves.length && b.moves.length && a.moves.at(-1)![0] === b.moves[0][0] && /[Uy]/.test(b.moves[0][0])) {
-        const merged = simplify([a.moves.pop()!, b.moves[0]])
-        b.moves = simplify([...merged, ...b.moves.slice(1)])
+    // Nobody should make a turn and take it straight back. Where one step ends on the face the next
+    // begins with, the two turns become one, given to the later step, or none at all.
+    const kept: Step[] = [], trimmed = new Map<Step, Move[]>()
+    for (const b of this.steps) {
+      b.moves = simplify(b.moves)
+      const whole = [...b.moves]
+      let cut = false
+      while (kept.length && b.moves.length && kept.at(-1)!.moves.at(-1)![0] === b.moves[0][0]) {
+        const a = kept.at(-1)!, before = [...a.moves], last = a.moves.pop()!, first = b.moves.shift()!
+        b.moves = simplify([last, first, ...b.moves])
+        // Lining up the top or turning the whole cube is not part of an algorithm, so it needs no remark.
+        if (!/[Uy]/.test(first)) { cut = true; if (!trimmed.has(a)) trimmed.set(a, before) }
+        if (!a.moves.length) kept.pop()
       }
+      if (cut) b.text += ` Shortcut: on its own, this step is ${whole.join(' ')}. It starts on the face the last step ended on, so those turns are combined.`
+      if (b.moves.length) kept.push(b)
     }
+    for (const [step, whole] of trimmed) step.text += ` Shortcut: on its own, this step is ${whole.join(' ')}. The end is combined with the start of the next step, which would undo or repeat it.`
     let p = start
     const out: SolutionStep[] = []
     for (const { pieces, ...s } of this.steps) {
@@ -143,16 +152,22 @@ function planF2L(p: Perm, depth = 0): { cost: number; plan: PairPlan[] } {
   const before = solvedSlots(p)
   if (before === 4) return { cost: 0, plan: [] }
   const options = directPairs(p, before)
-  if (options.size < 4 - before) {
-    for (const f of FREEING) {
-      const q = compose(p, f.perm)
-      // Only disturb an empty slot: nothing solved may be lost.
-      if (solvedSlots(q) !== before || !all(q, CROSS)) continue
-      for (const [id, o] of directPairs(q, before)) {
-        const moves = simplify([...f.moves, ...o.moves]), c = cost(moves)
-        if (c < (options.get(id)?.cost ?? Infinity)) options.set(id, { moves, caseId: o.caseId, freed: true, cost: c, frame: [...f.moves, ...o.frame] })
-      }
+  // Only disturb an empty slot: nothing solved may be lost.
+  const free = (from: { p: Perm; moves: Move[] }[]) => from.flatMap((x) => FREEING.flatMap((f) => {
+    const q = compose(x.p, f.perm)
+    return solvedSlots(q) === before && all(q, CROSS) ? [{ p: q, moves: [...x.moves, ...f.moves] }] : []
+  }))
+  const lift = (from: { p: Perm; moves: Move[] }[]) => {
+    for (const f of from) for (const [id, o] of directPairs(f.p, before)) {
+      const moves = simplify([...f.moves, ...o.moves]), c = cost(moves)
+      if (c < (options.get(id)?.cost ?? Infinity)) options.set(id, { moves, caseId: o.caseId, freed: true, cost: c, frame: [...f.moves, ...o.frame] })
     }
+  }
+  if (options.size < 4 - before) {
+    const once = free([{ p, moves: [] }])
+    lift(once)
+    // Rare: corner and edge each stuck in a different wrong slot, so both have to come out first.
+    if (!options.size) lift(free(once))
   }
   if (!options.size) throw new Error('No first-two-layers case matched')
   let best: { cost: number; plan: PairPlan[] } | null = null
@@ -360,7 +375,18 @@ export function solveBeginner(s: Facelets): SolutionStep[] {
   const top = (moves: Move[][], stage: string, title: string, text: string, at: readonly number[]) =>
     moves.forEach((m, i) => rec.add({ stage, title: moves.length > 1 ? `${title}, round ${i + 1} of ${moves.length}` : title, text, moves: m, at }))
   const cross = rounds(rec.p, AUF, parseAlg("F R U R' U' F'"), (q) => (edgesUp(q) ? [] : null))
-  top(cross.rounds, 'Yellow cross', 'Make the yellow cross', 'Ignore the corners. A dot, an L or a line of yellow becomes a cross by repeating one algorithm. Hold a line left to right, and an L pointing to the back and left.', U_SLOT_EDGES.flat())
+  // Two rounds with no turn of the top between them are one: the F' and F in the middle would cancel.
+  const groups: { setup: Move[]; times: number }[] = []
+  for (const m of cross.rounds) {
+    const setup = m.slice(0, m.length - 6)
+    if (!setup.length && groups.length) groups.at(-1)!.times++
+    else groups.push({ setup, times: 1 })
+  }
+  groups.forEach(({ setup, times }, i) => rec.add({
+    stage: 'Yellow cross', title: groups.length > 1 ? `Make the yellow cross, part ${i + 1} of ${groups.length}` : 'Make the yellow cross',
+    text: `Ignore the corners. A dot, an L or a line of yellow edges becomes a cross with F, then R U R' U', then F'.${times > 1 ? ` From this shape, do R U R' U' ${times === 2 ? 'twice' : 'three times'} before the closing F'.` : ' From this shape, once is enough.'}`,
+    moves: parseAlg(`${setup.join(' ')} F ${"R U R' U' ".repeat(times)}F'`), at: U_SLOT_EDGES.flat(),
+  }))
 
   // Yellow edges to their sides
   const edges = rounds(rec.p, AUF, parseAlg("R U R' U R U2 R'"), (q) => AUF.find((a) => all(run(q, a), U_SLOT_EDGES.flat())) ?? null)

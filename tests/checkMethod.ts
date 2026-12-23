@@ -16,6 +16,9 @@ export const checkMethod = (method: Method, n: number, avgMax: number, max: numb
       let c = s
       for (const st of r.steps) { expect(st.moves.length).toBeGreaterThan(0); expect(st.focus.every((x) => x >= 0)).toBe(true); for (const m of st.moves) c = applyMove(c, m) }
       expect(isSolved(c)).toBe(true)
+      // No turn may be followed by another of the same face, within a step or across two: that is a wasted turn.
+      const flat = r.steps.flatMap((x) => x.moves)
+      expect(flat.filter((m, k) => k && m[0] === flat[k - 1][0])).toEqual([])
       expect(countMoves(r.steps.flatMap((x) => x.moves))).toBe(r.turns)
       lens.push(r.turns)
     }
