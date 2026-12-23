@@ -16,6 +16,7 @@
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; }
+html, body { overscroll-behavior: none; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 'Onest Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
 h1 { font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 700; text-wrap: balance; }
@@ -37,13 +38,20 @@ header nav a:hover { color: var(--ink); }
 header nav a[aria-current] { background: var(--accent); color: var(--accent-ink); }
 header .sound { margin-left: auto; background: none; color: var(--muted); }
 .stage { position: relative; overflow: hidden; }
-.stage canvas { display: block; }
+.stage { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* A finger on the cube always moves the cube, never the page. */
+.host { height: 100%; }
+.centre { position: absolute; right: 16px; bottom: 16px; background: none; color: var(--muted); }
+.centre:hover { color: var(--ink); }
+.stage canvas { display: block; touch-action: none !important; }
 main { overflow-y: auto; padding: 4px 24px 24px 0; overscroll-behavior: contain; }
 .pane { background: var(--panel); border-radius: 22px; padding: 24px; display: grid; gap: 18px; align-content: start; }
 .pane p { max-width: 62ch; }
 .page-solve .intro { margin-top: clamp(0px, 14vh, 160px); }
 .intro h1 { font-size: clamp(32px, 3.4vw, 46px); }
 .intro .btn { padding-inline: 22px; }
+.top { margin-block: -8px -4px; } .resume { justify-self: start; }
+.example { background: var(--well); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; }
 .install { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; border-top: 1px solid var(--line); padding-top: 18px; }
 .install div { display: grid; line-height: 1.35; } .install span, .install p { color: var(--muted); font-size: 14px; } .install p { grid-column: 1 / -1; }
 .note, .hint-keys { color: var(--muted); font-size: 14px; }
@@ -76,6 +84,7 @@ main { overflow-y: auto; padding: 4px 24px 24px 0; overscroll-behavior: contain;
 .chip.c-yellow { --c: #ffd21f; } .chip.c-red { --c: #d3202f; } .chip.c-orange { --c: #ff7a1a; } .chip.c-green { --c: #0f9d58; } .chip.c-blue { --c: #1f5fd6; }
 .chip.past { color: var(--muted); opacity: 0.55; }
 .chip[aria-current] { background: var(--accent); color: var(--accent-ink); }
+.try { font-size: 14px; color: var(--muted); }
 .move-words { font-size: 15px; color: var(--muted); }
 .transport { display: flex; align-items: center; gap: 8px; }
 .icon { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--well); padding: 0; }
@@ -177,6 +186,11 @@ details code { background: var(--well); padding: 2px 7px; border-radius: 6px; }
   .page-scan .pane { padding-top: 8px; }
   .page-timer .stage { height: 26svh; min-height: 170px; position: relative; }
   .learn-list .stage { height: 25svh; min-height: 160px; position: relative; }
+  /* Where the cube is only a picture beside something to read, swipes scroll past it. */
+  .learn-list .stage, .page-timer .stage, .page-scan .stage { pointer-events: none; }
+  .learn-list .centre, .page-timer .centre, .page-scan .centre { display: none; }
+  .centre { right: 8px; bottom: 4px; }
+  .page-play .stage { height: 46svh; }
   main { overflow: visible; padding: 0 8px 12px; }
   .pane { padding: 20px 16px; }
   .page-solve .intro { margin-top: 0; }
@@ -189,7 +203,7 @@ details code { background: var(--well); padding: 2px 7px; border-radius: 6px; }
   .transport { position: fixed; z-index: 4; inset: auto 0 calc(65px + env(safe-area-inset-bottom)); padding: 8px 20px; background: var(--panel); border-top: 1px solid var(--line); }
   .pane:has(.transport) { padding-bottom: 92px; }
   /* The moves come right under the cube; the explanation follows. */
-  .step-card .chips { order: 1; padding-top: 0; } .step-card .move-words { order: 2; } .step-card .step-text { order: 3; }
+  .step-card .chips { order: 1; padding-top: 0; } .step-card .move-words { order: 2; } .step-card .try { display: none; } .step-card .step-text { order: 3; }
   .step-card { scroll-margin-top: calc(40svh + 12px); }
   .hint-keys { display: none; }
 }

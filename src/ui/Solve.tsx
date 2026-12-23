@@ -4,8 +4,9 @@ import { randomCube } from '../core/pieces'
 import { solveAsync } from '../solver/client'
 import type { Method, Solution } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
+import { Icon } from './Icon'
 import { Install } from './Install'
-import { Player } from './Player'
+import { Player, type RegisterOnMove } from './Player'
 import { cheer } from './sound'
 import { turnCount, useStored } from './store'
 
@@ -16,13 +17,13 @@ const METHODS: { id: Method; name: string; about: string }[] = [
   { id: 'shortest', name: 'Computer', about: 'About 20 turns found by search. Nothing to learn, but it is the quickest way to fix a cube.' },
 ]
 
-export function Solve({ view, cube, onCube, onScan }: { view: CubeView; cube: Facelets | null; onCube: (s: Facelets) => void; onScan: () => void }) {
+export function Solve({ view, registerOnMove, cube, example, onCube, onScan, onHome, onResume }: { example: boolean; onHome: () => void; onResume?: () => void; view: CubeView; registerOnMove: RegisterOnMove; cube: Facelets | null; onCube: (s: Facelets) => void; onScan: () => void }) {
   const [method, setMethod] = useStored<Method>('method', 'beginner')
   const [solution, setSolution] = useState<Solution | null>(null)
   const [error, setError] = useState('')
   const [turns, setTurns] = useState<Partial<Record<Method, number>>>({})
 
-  useEffect(() => { if (cube) view.setState(cube); view.setInteractive(false) }, [cube, view])
+  useEffect(() => { if (cube) view.setState(cube); else view.setInteractive(false) }, [cube, view])
   useEffect(() => {
     if (!cube) return
     let live = true
@@ -45,9 +46,12 @@ export function Solve({ view, cube, onCube, onScan }: { view: CubeView; cube: Fa
     <div className="pane intro">
       <h1>Solve the cube in your hands</h1>
       <p>Show each side to your camera. Then follow the solution on the 3D cube, one turn at a time, the easy way or the fast way.</p>
+      <p>No cube with you? Solve the one on screen.</p>
+      {onResume && <button className="btn resume" onClick={onResume}>Return to your cube's solution</button>}
       <div className="row">
         <button className="btn primary" onClick={onScan}>Scan my cube</button>
-        <button className="btn" onClick={() => onCube(randomCube())}>Try a random cube</button>
+        <a className="btn" href="#play">Play on screen</a>
+        <button className="btn quiet" onClick={() => onCube(randomCube())}>Show me an example</button>
       </div>
       <p className="note">The camera picture stays on your device.</p>
       <Install />
@@ -55,14 +59,18 @@ export function Solve({ view, cube, onCube, onScan }: { view: CubeView; cube: Fa
   )
   return (
     <div className="pane solve">
+      <div className="row between top">
+        <button className="btn quiet" onClick={onHome}><Icon name="back" />Back</button>
+        <button className={`btn ${example ? 'primary' : ''}`} onClick={onScan}>{example ? 'Scan my cube' : 'Scan again'}</button>
+      </div>
+      {example && <p className="example"><b>Example cube.</b> Pick a method and watch it, or make each turn yourself.</p>}
       <div className="methods" role="radiogroup" aria-label="Method">
         {METHODS.map((m) => <button key={m.id} role="radio" aria-checked={m.id === method} onClick={() => setMethod(m.id)}><b>{m.name}</b><span>{turns[m.id] === undefined ? '\u00a0' : turnCount(turns[m.id]!)}</span></button>)}
       </div>
       <p className="note about">{METHODS.find((m) => m.id === method)!.about}</p>
-      {error ? <p className="error" role="alert">{error}</p> : solution ? <Player key={method + cube} view={view} start={solution.start} steps={solution.steps} onEnd={finished} /> : <p className="note">Working it out</p>}
+      {error ? <p className="error" role="alert">{error}</p> : solution ? <Player key={method + cube} view={view} registerOnMove={registerOnMove} start={solution.start} steps={solution.steps} onEnd={finished} /> : <p className="note">Working it out</p>}
       <div className="row foot">
-        <button className="btn" onClick={onScan}>Scan a cube</button>
-        <button className="btn" onClick={() => onCube(randomCube())}>Random cube</button>
+        <button className="btn" onClick={() => onCube(randomCube())}>{example ? 'Another example' : 'Show me an example'}</button>
       </div>
     </div>
   )

@@ -10,7 +10,7 @@ import type { CubeView } from '../three/CubeView'
 import { YELLOW_UP, caseState } from './cases'
 import { Diagram } from './Diagram'
 import { Icon } from './Icon'
-import { Player } from './Player'
+import { Player, type RegisterOnMove } from './Player'
 import { cheer, click } from './sound'
 import { NO_CASES, NO_DONE, turnCount, useStored, type CaseStatus } from './store'
 
@@ -26,7 +26,7 @@ const Pic = ({ c }: { c: AlgCase }) => <Diagram state={stateOf(c)} view={c.set =
 const NEXT: Record<string, CaseStatus | undefined> = { none: 'learning', learning: 'known', known: undefined }
 const STATUS_LABEL = { none: 'Not started', learning: 'Learning', known: 'Known' }
 
-export function Learn({ view, path }: { view: CubeView; path: string[] }) {
+export function Learn({ view, registerOnMove, path }: { view: CubeView; registerOnMove: RegisterOnMove; path: string[] }) {
   const [section = 'path', id] = path
   const [status, setStatus] = useStored<Record<string, CaseStatus>>('cases', NO_CASES)
   const cycle = (c: string) => setStatus((s) => { const n = { ...s }, v = NEXT[s[c] ?? 'none']; if (v) n[c] = v; else delete n[c]; return n })
@@ -37,11 +37,11 @@ export function Learn({ view, path }: { view: CubeView; path: string[] }) {
   }, [section, id])
   const isSet = section === 'f2l' || section === 'oll' || section === 'pll'
   const showsCube = isSet && !!id
-  useEffect(() => { if (!showsCube) { view.setState(YELLOW_UP); view.setFocus(null); view.showHint(null) } view.setInteractive(false) }, [showsCube, view])
+  useEffect(() => { if (!showsCube) { view.setState(YELLOW_UP); view.setFocus(null); view.showHint(null); view.setInteractive(false) } }, [showsCube, view])
 
   const found = isSet && id ? ALGS.find((c) => c.id === id) : undefined
-  if (isSet && id === 'drill') return <Drill set={section} view={view} status={status} />
-  if (found) return <Case c={found} view={view} status={status[found.id]} onCycle={() => cycle(found.id)} />
+  if (isSet && id === 'drill') return <Drill set={section} view={view} registerOnMove={registerOnMove} status={status} />
+  if (found) return <Case c={found} view={view} registerOnMove={registerOnMove} status={status[found.id]} onCycle={() => cycle(found.id)} />
   return (
     <div className="pane learn">
       <nav className="tabs" aria-label="Learn" ref={tabs}>{SECTIONS.map(([k, n]) => <a key={k} href={`#learn/${k}`} aria-current={k === section ? 'page' : undefined}>{n}</a>)}</nav>
@@ -73,7 +73,7 @@ function CaseList({ set, status, view }: { set: AlgSet; status: Record<string, C
 
 const caseSteps = (c: AlgCase, alg: string): SolutionStep[] => [{ stage: c.set.toUpperCase(), title: c.name, text: [c.recognize, c.tip].filter(Boolean).join(' '), moves: parseAlg(alg), focus: [], caseId: c.id }]
 
-function Case({ c, view, status, onCycle }: { c: AlgCase; view: CubeView; status?: CaseStatus; onCycle: () => void }) {
+function Case({ c, view, registerOnMove, status, onCycle }: { registerOnMove: RegisterOnMove; c: AlgCase; view: CubeView; status?: CaseStatus; onCycle: () => void }) {
   const [alg, setAlg] = useState(c.alg)
   useEffect(() => setAlg(c.alg), [c])
   const start = useMemo(() => caseState({ set: c.set, alg }), [c, alg])
@@ -86,7 +86,7 @@ function Case({ c, view, status, onCycle }: { c: AlgCase; view: CubeView; status
         <button className={`btn status ${status ?? ''}`} onClick={onCycle}>{STATUS_LABEL[status ?? 'none']}</button>
       </div>
       <div className="case-head"><Pic c={c} /><p className="note">{c.group}{c.odds && <><br />Comes up {c.odds.replace('/', ' in ')} solves</>}<br />{turnCount(countMoves(parseAlg(alg)))}</p></div>
-      <Player key={alg} view={view} start={start} steps={steps} showSteps={false} />
+      <Player key={alg} view={view} registerOnMove={registerOnMove} start={start} steps={steps} showSteps={false} />
       {c.alts?.length ? <section><h3>Algorithms</h3><div className="alts" role="radiogroup" aria-label="Algorithm">{[c.alg, ...c.alts].map((a) => <button key={a} role="radio" aria-checked={a === alg} onClick={() => setAlg(a)}><code>{a}</code></button>)}</div></section> : null}
       <div className="row between"><a className="btn quiet" href={`#learn/${c.set}/${all[(i + all.length - 1) % all.length].id}`}>Previous</a><a className="btn quiet" href={`#learn/${c.set}/${all[(i + 1) % all.length].id}`}>Next case</a></div>
     </div>
@@ -95,7 +95,7 @@ function Case({ c, view, status, onCycle }: { c: AlgCase; view: CubeView; status
 
 const AUF: Move[][] = [[], ['U'], ['U2'], ["U'"]]
 /** Flash cards: see a case from a random angle, recall it, then check. */
-function Drill({ set, view, status }: { set: AlgSet; view: CubeView; status: Record<string, CaseStatus> }) {
+function Drill({ set, view, registerOnMove, status }: { registerOnMove: RegisterOnMove; set: AlgSet; view: CubeView; status: Record<string, CaseStatus> }) {
   const [pool, setPool] = useStored<'learning' | 'two' | 'all'>(`drill.${set}`, set === 'f2l' ? 'all' : 'two')
   const [score, setScore] = useState({ right: 0, seen: 0 })
   const [misses, setMisses] = useState<string[]>([])
@@ -127,7 +127,7 @@ function Drill({ set, view, status }: { set: AlgSet; view: CubeView; status: Rec
         <button role="radio" aria-checked={pool === 'learning'} disabled={!learning.length} onClick={() => choose('learning')}>Learning ({learning.length})</button>
       </div>
       {shown ? <>
-        <Player view={view} start={start} steps={steps} showSteps={false} />
+        <Player view={view} registerOnMove={registerOnMove} start={start} steps={steps} showSteps={false} />
         <div className="row"><button className="btn primary" onClick={() => answer(true)}>I knew it</button><button className="btn" onClick={() => answer(false)}>Show it again later</button></div>
       </> : <>
         <h1>Which case is this?</h1>

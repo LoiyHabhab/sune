@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { algPerm, applyMove, countMoves, invertMove, type Facelets, type Move } from '../core/cube'
+import { algPerm, applyMove, countMoves, invertMove, isRotation, type Facelets, type Move } from '../core/cube'
 import type { SolutionStep } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
 import { click } from './sound'
@@ -21,12 +21,15 @@ export const describeMove = (m: Move) => `${WORDS[m[0]]}, ${m[1] === '2' ? 'half
 const SPEEDS = [['Slow', 900], ['Normal', 480], ['Fast', 220]] as const
 
 /** Plays steps on the shared 3D cube. Every position is derived from the start state, so it can never drift. */
-export function Player({ view, start, steps, autoStart = false, showSteps = true, onEnd }: { view: CubeView; start: Facelets; steps: SolutionStep[]; autoStart?: boolean; showSteps?: boolean; onEnd?: () => void }) {
+export type RegisterOnMove = (fn: ((m: Move) => void) | null) => void
+
+export function Player({ view, registerOnMove, start, steps, autoStart = false, showSteps = true, onEnd }: { view: CubeView; registerOnMove: RegisterOnMove; start: Facelets; steps: SolutionStep[]; autoStart?: boolean; showSteps?: boolean; onEnd?: () => void }) {
   const flat = useMemo(() => steps.flatMap((s, si) => s.moves.map((move, mi) => ({ move, si, mi }))), [steps])
   const states = useMemo(() => flat.reduce<Facelets[]>((a, f) => [...a, applyMove(a[a.length - 1], f.move)], [start]), [flat, start])
   const [cursor, setCursor] = useState(0)
   const [playing, setPlaying] = useState(autoStart)
   const [speed, setSpeed] = useStored('speed', 1)
+  const [feedback, setFeedback] = useState('')
   const at = useRef(0)
   const list = useRef<HTMLOListElement>(null), card = useRef<HTMLElement>(null)
   const here = flat[Math.min(cursor, flat.length - 1)]
@@ -45,6 +48,7 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
 
   const jump = useCallback((c: number) => {
     setPlaying(false)
+    setFeedback('')
     at.current = c
     setCursor(c)
     view.setState(states[c])
@@ -55,11 +59,13 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
     const from = at.current, to = from + dir
     if (to < 0 || to > flat.length) return Promise.resolve()
     view.finishNow()
+    view.setView('default', 350)
     if (view.state !== states[from]) view.setState(states[from])
     view.showHint(null)
     const move = dir > 0 ? flat[from].move : invertMove(flat[to].move)
     at.current = to
     setCursor(to)
+    setFeedback('')
     return view.play(move, ms).then(() => {
       if (at.current !== to) return
       click(0.7)
@@ -71,8 +77,8 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
   useEffect(() => {
     at.current = 0
     setCursor(0)
+    setFeedback('')
     setPlaying(autoStart)
-    view.setInteractive(false)
     view.setState(start)
     decorate(0)
     return () => { view.setFocus(null); view.showHint(null) }
@@ -91,6 +97,30 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
     })()
     return () => { live = false }
   }, [playing, speed, flat, step])
+
+  // Turning the cube by hand follows the solution too: the right turn moves on, a wrong one swings back.
+  useEffect(() => {
+    view.setInteractive(!playing && !done)
+    registerOnMove((m) => {
+      const from = at.current, want = flat[from]?.move
+      if (!want) return
+      click()
+      if (view.state === states[from + 1]) {
+        at.current = from + 1
+        setCursor(from + 1)
+        setFeedback('')
+        decorate(from + 1)
+        if (from + 1 === flat.length) onEnd?.()
+      } else if (want[1] === '2' && [want[0], `${want[0]}'`].some((q) => view.state === applyMove(states[from], q))) {
+        setFeedback(`Halfway. ${want} is a half turn, so turn it once more.`)
+      } else {
+        setFeedback(isRotation(want) ? 'First turn the whole cube: tap the next arrow below.' : `That was ${m}. The next turn is ${want}: ${describeMove(want).toLowerCase()}.`)
+        const back = invertMove(m)
+        void view.play(back, 260).then(() => { if (at.current === from && view.state !== states[from]) view.setState(states[from]) })
+      }
+    })
+    return () => { registerOnMove(null); view.setInteractive(false) }
+  }, [decorate, done, flat, onEnd, playing, registerOnMove, states, view])
 
   const next = () => { setPlaying(false); void step(1, Math.min(SPEEDS[speed][1], 480)) }
   const prev = () => { setPlaying(false); void step(-1, 260) }
@@ -129,7 +159,8 @@ export function Player({ view, start, steps, autoStart = false, showSteps = true
             return <button key={n} className={`chip c-${chipColor(states[n], m)}${n < cursor ? ' past' : ''}`} aria-current={n === cursor || undefined} aria-label={`${m}: ${describeMove(m)}`} onClick={() => jump(n)}>{m}</button>
           })}
         </div>
-        <p className="move-words" aria-live="polite">{done ? '\u00a0' : `Next: ${flat[cursor].move}. ${describeMove(flat[cursor].move)}.`}</p>
+        {!done && !playing && <p className="try">Turn the cube yourself, or use the buttons.</p>}
+        <p className="move-words" aria-live="polite">{done ? '\u00a0' : feedback || `Next: ${flat[cursor].move}. ${describeMove(flat[cursor].move)}.`}</p>
       </section>
       <div className="transport">
         <button className="icon" onClick={() => jump(cursor > offset ? offset : Math.max(0, flat.findIndex((f) => f.si === Math.max(0, here.si - 1))))} aria-label="Back to start of step"><Icon name="start" /></button>

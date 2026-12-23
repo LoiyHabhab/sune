@@ -18,8 +18,12 @@ export function App() {
   const [route, setRoute] = useState(readRoute)
   const [view, setView] = useState<CubeView | null>(null)
   const [failed, setFailed] = useState(false)
-  const [cube, setCube] = useState<Facelets | null>(null)
+  const [loaded, setCube] = useState<Facelets | null>(null)
+  /** The first screen, shown even while a cube is loaded so there is always a way back to it. */
+  const [home, setHome] = useState(true)
+  const cube = home ? null : loaded
   const [sound, setSound] = useStored('sound', true)
+  const [example, setExample] = useState(false)
   const host = useRef<HTMLDivElement>(null), pane = useRef<HTMLElement>(null)
   const swing = useRef(0)
   const onMove = useRef<((m: Move) => void) | null>(null)
@@ -57,7 +61,7 @@ export function App() {
     view!.setView(changed[0], 450)
     swing.current = window.setTimeout(() => view!.setView('default', 600), 1300)
   }
-  const solveFrom = (s: Facelets) => { setCube(s); location.hash = 'solve' }
+  const solveFrom = (s: Facelets) => { setCube(s); setExample(false); setHome(false); location.hash = 'solve' }
   const showHow = () => { view!.finishNow(); const s = view!.state; solveFrom(isSolved(s) ? randomCube() : applyAlg(s, normalizeRotation(s))) }
 
   let body: ReactNode = null
@@ -65,17 +69,20 @@ export function App() {
     if (page === 'scan') body = <div className="pane"><Scanner onProgress={scanned} onComplete={solveFrom} onCancel={() => { location.hash = 'solve' }} /></div>
     else if (page === 'play') body = <Play view={view} registerOnMove={register} onSolveThis={showHow} />
     else if (page === 'timer') body = <Timer view={view} />
-    else if (page === 'learn') body = <Learn view={view} path={route.slice(1)} />
-    else body = <Solve view={view} cube={cube} onCube={setCube} onScan={() => { location.hash = 'scan' }} />
+    else if (page === 'learn') body = <Learn view={view} registerOnMove={register} path={route.slice(1)} />
+    else body = <Solve view={view} registerOnMove={register} cube={cube} example={example} onCube={(s) => { setCube(s); setExample(true); setHome(false) }} onHome={() => setHome(true)} onResume={loaded && !example ? () => setHome(false) : undefined} onScan={() => { location.hash = 'scan' }} />
   }
   return (
     <div className={`app page-${page}${page === 'learn' ? ` learn-${route[2] ? 'cube' : 'list'}` : ''}`}>
       <header>
-        <a className="brand" href="#solve"><img src="./icon.svg" alt="" width="28" height="28" />Sune</a>
+        <a className="brand" href="#solve" onClick={() => setHome(true)}><img src="./icon.svg" alt="" width="28" height="28" />Sune</a>
         <button className="icon sound" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label="Turn sounds"><Icon name={sound ? 'sound' : 'mute'} /></button>
-        <nav aria-label="Main">{NAV.map(([k, n]) => <a key={k} href={`#${k}`} aria-current={page === k || (k === 'solve' && page === 'scan') ? 'page' : undefined}>{n}</a>)}</nav>
+        <nav aria-label="Main">{NAV.map(([k, n]) => <a key={k} href={`#${k}`} onClick={() => { if (k === 'solve' && page === 'solve') setHome(true) }} aria-current={page === k || (k === 'solve' && page === 'scan') ? 'page' : undefined}>{n}</a>)}</nav>
       </header>
-      <div className="stage" ref={host} role="img" aria-label="3D cube" />
+      <div className="stage">
+        <div className="host" ref={host} role="img" aria-label="3D cube" />
+        <button className="icon centre" onClick={() => view?.setView('default', 400)} aria-label="Straighten the view"><Icon name="centre" /></button>
+      </div>
       <main ref={pane}>{failed ? <div className="pane"><h1>The 3D cube needs WebGL</h1><p>Your browser has it turned off or does not support it. Turn on hardware acceleration, or try another browser.</p></div> : body}</main>
     </div>
   )

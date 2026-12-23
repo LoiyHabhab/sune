@@ -75,7 +75,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** The stock clearcoat takes far more light from the layer below at grazing angles than it gives back, which draws a grey line round every silhouette. */
 function softenRim(m: THREE.Material) {
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(/(vec3 Fcc = [^;]+;)/, '$1\nFcc = min(Fcc, vec3(.12));')
+    shader.fragmentShader = shader.fragmentShader.replace(/(vec3 Fcc = [^;]+;)/, `$1
+      Fcc = min(Fcc, vec3(.12));
+      outgoingLight *= 1. - .3 * pow(1. - dotNVcc, 4.); // a soft shade across the far bevel, so white still ends against a white page`)
   }
 }
 
@@ -364,7 +366,7 @@ export class CubeView {
       ? new THREE.MeshPhysicalMaterial({ roughness: 0.48, clearcoat: 0.6, clearcoatRoughness: 0.27, vertexColors: true })
       : new THREE.MeshStandardMaterial({ roughness: 0.42, vertexColors: true }))
     // Biased away from the viewer: its edge-on slivers otherwise win stray depth samples and pepper the shells with black.
-    const bodyMaterial = own(new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }))
+    const bodyMaterial = own(new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.5, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 8 }))
     if (this.high) { machineTracks(bodyMaterial); softenRim(shellMaterial) }
     const instanced = (g: THREE.BufferGeometry, m: THREE.Material, n: number) => {
       const mesh = new THREE.InstancedMesh(own(g), m, n)
