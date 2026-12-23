@@ -127,9 +127,9 @@ const angleOf = (h: readonly [number, number]) => (Math.atan2(h[1], h[0]) * 180)
  * Names one colour on its own merits. `known` holds centres already captured: they shift a colour's
  * angle a little, but never far from where that colour can be, so one bad capture cannot spread.
  */
-export function roughColor(c: RGB, known: Partial<Record<Face, RGB>> = {}): { face: Face; confidence: number } {
+function fits(c: RGB, known: Partial<Record<Face, RGB>>): number[] {
   const h = hueOf(c), chroma = Math.hypot(h[0], h[1]), angle = angleOf(h)
-  const d = FACES.map((f) => {
+  return FACES.map((f) => {
     const hue = HUES[f]
     // White under indoor light leans yellow, so its middle sits slightly that way.
     if (!hue) {
@@ -140,8 +140,33 @@ export function roughColor(c: RGB, known: Partial<Record<Face, RGB>> = {}): { fa
     const target = turnBetween(mine, hue.angle) < 18 ? mine : hue.angle
     return Math.hypot(turnBetween(angle, target) / 13, Math.max(0, hue.chroma - chroma) / 0.035)
   })
-  const order = [0, 1, 2, 3, 4, 5].sort((a, b) => d[a] - d[b])
+}
+export function roughColor(c: RGB, known: Partial<Record<Face, RGB>> = {}): { face: Face; confidence: number } {
+  const d = fits(c, known), order = [0, 1, 2, 3, 4, 5].sort((a, b) => d[a] - d[b])
   return { face: FACES[order[0]], confidence: Math.max(0, 1 - d[order[0]] / (d[order[1]] + 1e-9)) }
+}
+
+/** Room light from cool to candle, per channel in linear terms, with how unusual each is. Warmer light has less blue, and a little less green. */
+const LIGHTS = [1.6, 1.25, 1, 0.8, 0.64, 0.51, 0.41, 0.33, 0.26, 0.21].map((b) => ({ gain: [1, b ** 0.34, b], odd: 0.25 * Math.log(b) ** 2 }))
+const toSrgb8 = (v: number) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
+/** The same colour as it would look in neutral light. */
+const relight = (c: RGB, gain: readonly number[]): RGB => {
+  const v = linear(c).map((x, k) => x / gain[k]), top = Math.max(1, ...v)
+  return v.map((x) => toSrgb8(x / top)) as unknown as RGB
+}
+/**
+ * Finds the light in which these tiles look most like cube colours, and returns a function that takes
+ * it away. Lamp light turns white yellowish, but it cannot remove as much blue as yellow plastic does.
+ */
+export function neutralise(tiles: readonly RGB[]): (c: RGB) => RGB {
+  let best = LIGHTS[2].gain, least = Infinity
+  for (const { gain, odd } of LIGHTS) {
+    let sum = 0
+    for (const c of tiles) sum += Math.min(3, ...fits(relight(c, gain), {}))
+    const cost = sum / Math.max(1, tiles.length) + odd
+    if (cost < least) { least = cost; best = gain }
+  }
+  return (c) => relight(c, best)
 }
 
 // ---------------------------------------------------------------- the whole cube

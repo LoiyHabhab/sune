@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { FACES, type Face } from '../core/cube'
 import { COLOR_INFO, roughColor, type RGB } from './color'
 import { ROI_SCALE, ROI_SIZE, AgreementTracker, detectFace, locateFace, sampleQuad, squareQuad, type FaceReading, type Quad } from './detect'
-import { STEPS, capital, knownCentres, placeWords, labelsOf, recogniseFace, sameLabels, sameSide, stepOf, type Shots } from './guide'
+import { STEPS, capital, inNeutralLight, knownCentres, placeWords, labelsOf, recogniseFace, sameLabels, sameSide, stepOf, type Shots } from './guide'
 import { useCamera, type CameraError } from './useCamera'
 
 /** Guide square as a share of the stage's shorter side. The searched region around it must still fit. */
@@ -51,7 +51,7 @@ function Overlay({ colors, quad, shots, target, progress = 0, mirrored = false, 
   align?: boolean
   colors: RGB[] | null; quad: Quad; shots: Shots; target: Face; progress?: number; mirrored?: boolean; flash?: boolean
 }) {
-  const known = knownCentres(shots), { top } = stepOf(target)
+  const lit = inNeutralLight(shots, colors ?? []), known = knownCentres(lit.shots), { top } = stepOf(target)
   const corners = [0, 2, 4, 6].map((k) => { const x = toGuide(quad[k]); return `${mirrored ? 102 - x : x},${toGuide(quad[k + 1])}` }).join(' ')
   return (
     <div className={`scan-guide${align ? '' : ' scan-live'}${flash ? ' scan-flash' : ''}`} style={{ width: `${GUIDE * 100}%` }}>
@@ -61,8 +61,8 @@ function Overlay({ colors, quad, shots, target, progress = 0, mirrored = false, 
         </g>}
         <rect className="scan-ring" x="1" y="1" width="100" height="100" rx="6" pathLength="1" style={{ strokeDashoffset: 1 - progress, opacity: progress > 0 ? 1 : 0 }} />
         {colors ? <polygon className="scan-lock" points={corners} /> : align && <circle cx="51" cy="51" r="6" className={`scan-aim scan-c-${target}`} />}
-        {colors?.map((c, i) => {
-          const f = roughColor(c, known).face, [x, y] = spot(quad, i, mirrored)
+        {colors?.map((_, i) => {
+          const f = roughColor(lit.view[i], known).face, [x, y] = spot(quad, i, mirrored)
           return (
             <g key={i} className={`scan-chip scan-c-${f}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
               <circle r="6.4" /><text y="2.5">{COLOR_INFO[f].letter}</text>
@@ -90,6 +90,7 @@ export function Capture(p: CaptureProps) {
   const cam = useCamera(source === 'camera')
   const mirrored = source === 'camera' && cam.front
   const inOrder = !redo && STEPS.every((s, i) => i >= at || shots[s.face]) && STEPS.every((s, i) => i < at || !shots[s.face])
+  const lit = inNeutralLight(shots).shots, known = knownCentres(lit)
   const how = inOrder ? (mirrored && step.howMirrored) || step.how : placeWords(step)
   return (
     <>
@@ -101,7 +102,7 @@ export function Capture(p: CaptureProps) {
       {source === 'camera' ? <CameraStage {...p} cam={cam} mirrored={mirrored} /> : <PhotoStage key={target} {...p} />}
       <div className="scan-shots" role="group" aria-label="Sides">
         {STEPS.map((s) => {
-          const done = shots[s.face], name = COLOR_INFO[s.face].name, known = knownCentres(shots)
+          const done = lit[s.face], name = COLOR_INFO[s.face].name
           return (
             <button key={s.face} type="button" className="scan-shot" aria-current={s.face === target ? 'step' : undefined} onClick={() => p.onTarget(s.face)}
               aria-label={done ? `Retake ${name} side` : `Go to ${name} side`}>
@@ -147,19 +148,20 @@ function CameraStage({ shots, target, onShot, onSource, onManual, say, cam, mirr
         tracker.push(r, '', now)
         if (r.brightness < 45) hint = 'It is dark here. More light will help.'
       } else {
-        let seen = recogniseFace(r.colors[4], want, have)
+        const lit = inNeutralLight(have, r.colors), known = knownCentres(lit.shots)
+        let seen = recogniseFace(lit.view[4], want, lit.shots)
         // Red still in view must not pass for orange, nor white for yellow.
-        const twin = want !== seen.face || seen.repeat ? undefined : FACES.find((f) => f !== want && have[f] && sameSide(r.colors, have[f]!))
+        const twin = want !== seen.face || seen.repeat ? undefined : FACES.find((f) => f !== want && lit.shots[f] && sameSide(lit.view, lit.shots[f]!))
         if (twin) seen = { face: twin, repeat: true, sure: true }
-        const labels = labelsOf(r.colors, knownCentres(have))
+        const labels = labelsOf(lit.view, known)
         if (r.size < 0.38) { hint = 'Move a little closer'; tracker.reset() }
         else if (!seen.sure) { hint = `Centre colour unclear. Add light, or press the button if this is ${COLOR_INFO[want].name}.`; tracker.reset() }
         else if (again && seen.face !== want) { hint = `That is ${COLOR_INFO[seen.face].name}. Show ${COLOR_INFO[want].name}.`; tracker.reset() }
         else if (seen.repeat) {
           hint = `Got ${COLOR_INFO[seen.face].name}. Turn to another side.`
           // A longer, cleaner look that disagrees with what was saved wins.
-          const kept = have[seen.face]!
-          if (!r.clean || sameLabels(labels, labelsOf(kept, knownCentres(have)))) tracker.reset()
+          const kept = lit.shots[seen.face]!
+          if (!r.clean || sameLabels(labels, labelsOf(kept, known))) tracker.reset()
           else { const s = tracker.push(r, labels, now, 3); if (s.colors) latest.current.onShot(seen.face, s.colors) }
         } else {
           const s = tracker.push(r, labels, now)
@@ -199,7 +201,7 @@ function CameraStage({ shots, target, onShot, onSource, onManual, say, cam, mirr
     if (!img) return
     const r = detectFace(img)
     const colors = r.found ? r.colors : sampleQuad(img, CENTRED)
-    const seen = recogniseFace(colors[4], target, shots)
+    const lit = inNeutralLight(shots, colors), seen = recogniseFace(lit.view[4], target, lit.shots)
     take(seen.repeat || redo || !seen.sure ? target : seen.face, colors)
   }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { FACES, SOLVED, applyAlg, type Face, type Facelets } from '../src/core/cube'
 import { randomCube } from '../src/core/pieces'
 import { LOW_CONFIDENCE, classifyCube, roughColor, sampleCentre, sampleTile, type RGB } from '../src/scan/color'
-import { recogniseFace } from '../src/scan/guide'
+import { inNeutralLight, recogniseFace } from '../src/scan/guide'
 import { orientFaces, resolveScan, turnFaces } from '../src/scan/orient'
 import { cheapestLegalCube } from '../src/scan/legal'
 import { ROI_SCALE, ROI_SIZE, AgreementTracker, detectFace, locateFace } from '../src/scan/detect'
@@ -299,5 +299,22 @@ describe('naming one side', () => {
       data.set([...(logo ? [70, 140, 205] : [216, 201, 170]), 255], i * 4)
     }
     expect(recogniseFace(sampleCentre({ data, width: size, height: size }, 30, 30, 16), 'F', {})).toMatchObject({ face: 'U', sure: true })
+  })
+  it('names every side in lamp light, whole sides of one colour and mixed ones alike', () => {
+    const rnd = rng(21), wrong: Record<string, number> = {}
+    let total = 0, unsure = 0
+    for (const [set, colours] of Object.entries(PALETTES)) for (const light of [[1, 1, 1], [1, 0.9, 0.75], [1, 0.82, 0.55], [1, 0.72, 0.37], [0.85, 0.95, 1.15]])
+      for (const exposure of [0.2, 0.6, 1]) for (const face of 'URFDLB') for (const solid of [true, false]) for (let n = 0; n < 4; n++) {
+        const tiles = Array.from({ length: 9 }, (_, i) => (solid || i === 4 ? face : 'URFDLB'[Math.floor(rnd() * 6)]))
+        const seen = tiles.map((t) => colours[t].map((v, k) => out((lin(v) * 0.98 + 0.02) * light[k] * exposure * (0.85 + rnd() * 0.3)))) as unknown as RGB[]
+        const lit = inNeutralLight({}, seen), r = recogniseFace(lit.view[4], (['F', 'D', 'L', 'U'] as Face[])[n], {})
+        total++
+        if (!r.sure) unsure++
+        else if (r.face !== face) { const k = `${set} ${face} as ${r.face} in ${light}${solid ? ' solid' : ''}`; wrong[k] = (wrong[k] ?? 0) + 1 }
+      }
+    report(`lamp: ${total} sides, ${unsure} unsure, wrong ${JSON.stringify(wrong)}`)
+    // White must never be yellow or orange, nor the other way round. Red and orange may wait for the final reading.
+    expect(Object.keys(wrong).filter((k) => !/ (R as L|L as R) /.test(k))).toEqual([])
+    expect(unsure / total).toBeLessThan(0.03)
   })
 })

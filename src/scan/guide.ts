@@ -1,7 +1,7 @@
 /** The order faces are shown in, the words for it, and what a captured set amounts to so far. */
 import { FACES, type Face, type Facelets } from '../core/cube'
 import { TURNED } from './orient'
-import { hueDistance, roughColor, COLOR_INFO, type RGB } from './color'
+import { hueDistance, neutralise, roughColor, COLOR_INFO, type RGB } from './color'
 
 export type Shots = Partial<Record<Face, RGB[]>>
 
@@ -35,8 +35,15 @@ export const blankWithCentres: Facelets = Array.from({ length: 54 }, (_, i) => (
 export const knownCentres = (shots: Shots): Partial<Record<Face, RGB>> =>
   Object.fromEntries(FACES.flatMap((f) => (shots[f] ? [[f, shots[f][4]]] : [])))
 
+/** Every captured side, and the one in view if given, as they would look without the colour of the room light. */
+export function inNeutralLight(shots: Shots, view: readonly RGB[] = []): { shots: Shots; view: RGB[] } {
+  const fix = neutralise([...FACES.flatMap((f) => shots[f] ?? []), ...view])
+  return { shots: Object.fromEntries(FACES.flatMap((f) => (shots[f] ? [[f, shots[f]!.map(fix)]] : []))), view: view.map(fix) }
+}
+
 /** State so far for the live 3D cube: captured faces by quick reading, '.' elsewhere. */
-export function partialState(shots: Shots): Facelets {
+export function partialState(raw: Shots): Facelets {
+  const { shots } = inNeutralLight(raw)
   const known = knownCentres(shots)
   return FACES.map((f) => shots[f]?.map((c, i) => (i === 4 ? f : roughColor(c, known).face)).join('') ?? '.'.repeat(9)).join('')
 }
