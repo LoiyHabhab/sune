@@ -10,6 +10,7 @@ Play a cube, scan a real one, get a 3D guided solution (beginner / CFOP / shorte
 | `src/solver` | Beginner, CFOP and two-phase solvers, run in a worker |
 | `src/three` | `CubeView`: the 3D cube. Imperative class, no React |
 | `src/scan` | Colour reading, clustering, face-orientation repair, camera component |
+| `src/listen` | Hands-free listening: opens the microphone once, hears four words on the device |
 | `src/ui` | React screens |
 
 State is a 54-character facelet string in Kociemba order (`URFDLB`), white up / green front:
@@ -39,3 +40,12 @@ class CubeView {
   dispose(): void
 }
 ```
+
+## Listening (`src/listen`)
+
+The browser's own speech recognition works in short sessions, merges repeated words and goes deaf in between, so
+hands-free does not use it. `mic.ts` keeps one microphone open and passes its sound to `spot.ts`: 40 pitch bands per
+10 ms, then a causal convolutional network that gives the chance of each word every 20 ms, at about 1% of a processor.
+`createPicker` turns those chances into words, and is ready for the same word again as soon as it has ended. The
+weights are in `words.bin` (160 kB, stored offline with the app). [tools/listen](../tools/listen/README.md) tells how
+they were made.

@@ -148,18 +148,29 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
   }
   /** Where "repeat" went back to, until the place changes. */
   const repeated = useRef<number | null>(null)
+  const showing = useRef(0)
   useEffect(() => { if (cursor !== repeated.current) repeated.current = null }, [cursor])
+  /** Goes back to before the last turn and plays it, as often as asked. The place stays there, arrow and all. */
+  const again = async () => {
+    const run = ++showing.current
+    setPlaying(false)
+    if (at.current && at.current !== repeated.current) { const back = step(-1, 260); repeated.current = at.current; await back }
+    const c = at.current, current = () => showing.current === run && at.current === c
+    if (!flat[c] || !current()) return
+    view.finishNow(); view.setState(states[c]); view.showHint(null)
+    await view.play(flat[c].move, 650)
+    if (!current()) return
+    await new Promise((done) => setTimeout(done, 300))
+    if (!current()) return
+    view.setState(states[c]); decorate(c)
+  }
   /** Off unless asked for: the arrow shows the turn, and a silent app cannot mishear itself. */
   const [aloud, setAloud] = useStored('aloud', false)
   const voice = useVoice((c: Command) => {
     navigator.vibrate?.(15)
     if (c === 'next') { setPlaying(false); void step(1, 260) }
     else if (c === 'back') prev()
-    else if (c === 'repeat') {
-      // Go back and show the last turn again. Asked twice, it stays on that turn; "back" goes further.
-      if (!at.current || at.current === repeated.current) { if (aloud) voice.say(spoken(at.current)); else view.showHint(flat[at.current]?.move ?? null) }
-      else { prev(); repeated.current = at.current }
-    }
+    else if (c === 'repeat') { if (aloud && (!at.current || at.current === repeated.current)) voice.say(spoken(at.current)); void again() }
     else voice.stop()
   })
   const { on: handsFree, say, stop: hush } = voice
@@ -204,8 +215,8 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
           {voice.ear === 'blocked' ? <p>The microphone is blocked, so tap the next arrow instead. You can allow it in your browser settings.</p>
             : voice.ear === 'unavailable' ? <p>This browser cannot listen, so tap the next arrow. Sune can still read each turn aloud.</p>
             : <>
-              <p><i /><b>{{ starting: 'Allow the microphone if asked', listening: voice.heard ? `Heard "${voice.heard.slice(-40)}"` : 'Listening. Say "next" at any time', off: '' }[voice.ear]}</b></p>
-              <small>Say repeat to see the last turn again, back to go further back, or stop. Your browser may use its own online service to recognise speech.</small>
+              <p><i ref={voice.dot} /><b>{{ starting: 'Allow the microphone if asked', listening: voice.heard ? `Heard "${voice.heard.word}"` : 'Listening. Say "next" at any time', off: '' }[voice.ear]}</b></p>
+              <small>Say repeat to see the last turn again, back to go further back, or stop. Sune listens on this device: no sound is stored or sent.</small>
             </>}
           {canSpeak() && <button className="aloud" role="switch" aria-checked={aloud} onClick={() => { if (aloud) voice.hush(); setAloud(!aloud) }}><i />Read turns aloud</button>}
         </div>}

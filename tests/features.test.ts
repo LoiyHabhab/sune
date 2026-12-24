@@ -4,14 +4,6 @@ import { normalizeRotation, randomCube } from '../src/core/pieces'
 import { CHALLENGES, heldStill, nextOn, stepsUntil } from '../src/data/challenges'
 import { solve } from '../src/solver/solve'
 import { merge, pack, unpack, type Progress } from '../src/ui/backup'
-import { commandsIn } from '../src/ui/voice'
-
-describe('hands-free words', () => {
-  it('finds every command in order, and nothing in other talk', () => {
-    const said: [string, string][] = [['next', 'next'], ['Next next, next', 'next next next'], ['Okay next', 'next'], ['go back', 'back'], ['next go back', 'next back'], ['say that again', 'repeat'], ['repeat', 'repeat'], ['Re-peat', 'repeat'], ['repeat again', 'repeat'], ['stop', 'stop'], ['Done', 'next'], ['the back side clockwise', ''], ['context constructor', ''], ['', '']]
-    for (const [a, b] of said) expect(commandsIn(a).map((w) => w.command).join(' '), a).toBe(b)
-  })
-})
 
 describe('hints', () => {
   it('say the same turns without turning the whole cube', () => {
