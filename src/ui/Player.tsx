@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { algPerm, applyMove, countMoves, invertMove, isRotation, type Facelets, type Move } from '../core/cube'
 import type { SolutionStep } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
-import { canSpeak, useVoice, type Command } from './voice'
+import { canListen, canSpeak, useVoice, type Command } from './voice'
 import { useAwake } from './awake'
 import { click } from './sound'
 import { useStored } from './store'
@@ -149,19 +149,22 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
   /** Where "repeat" went back to, until the place changes. */
   const repeated = useRef<number | null>(null)
   useEffect(() => { if (cursor !== repeated.current) repeated.current = null }, [cursor])
+  /** Off unless asked for: the arrow shows the turn, and a silent app cannot mishear itself. */
+  const [aloud, setAloud] = useStored('aloud', false)
   const voice = useVoice((c: Command) => {
+    navigator.vibrate?.(15)
     if (c === 'next') { setPlaying(false); void step(1, 260) }
     else if (c === 'back') prev()
     else if (c === 'repeat') {
       // Go back and show the last turn again. Asked twice, it stays on that turn; "back" goes further.
-      if (!at.current || at.current === repeated.current) voice.say(spoken(at.current))
+      if (!at.current || at.current === repeated.current) { if (aloud) voice.say(spoken(at.current)); else view.showHint(flat[at.current]?.move ?? null) }
       else { prev(); repeated.current = at.current }
     }
     else voice.stop()
   })
   const { on: handsFree, say, stop: hush } = voice
   const words = useRef(spoken); words.current = spoken
-  useEffect(() => { if (handsFree) say(words.current(cursor)) }, [cursor, handsFree, say])
+  useEffect(() => { if (handsFree && aloud) say(words.current(cursor)) }, [aloud, cursor, handsFree, say])
   useEffect(() => {
     if (!handsFree || !done) return
     const t = setTimeout(hush, 4000)
@@ -195,15 +198,16 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
       <section className="step-card" ref={card}>
         {showSteps && <div className="step-top">
           <p className="step-meta">{cur.stage}, step {here.si + 1} of {steps.length}</p>
-          {canSpeak() && (!done || handsFree) && <button className="voice" aria-pressed={handsFree} onClick={() => { if (handsFree) return hush(); setPlaying(false); voice.start(); card.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }}><Icon name={handsFree ? 'mic' : 'speak'} />{handsFree ? 'Stop' : 'Hands-free'}</button>}
+          {(canListen() || canSpeak()) && (!done || handsFree) && <button className="voice" aria-pressed={handsFree} onClick={() => { if (handsFree) return hush(); setPlaying(false); voice.start(aloud); card.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }}><Icon name={handsFree ? 'mic' : 'speak'} />{handsFree ? 'Stop' : 'Hands-free'}</button>}
         </div>}
         {handsFree && !done && <div className={`heard ${voice.ear}`} role="status">
           {voice.ear === 'blocked' ? <p>The microphone is blocked, so tap the next arrow instead. You can allow it in your browser settings.</p>
-            : voice.ear === 'unavailable' ? <p>This browser cannot listen, so tap the next arrow. Sune still reads each turn aloud.</p>
+            : voice.ear === 'unavailable' ? <p>This browser cannot listen, so tap the next arrow. Sune can still read each turn aloud.</p>
             : <>
               <p><i /><b>{{ starting: 'Allow the microphone if asked', listening: voice.heard ? `Heard "${voice.heard.slice(-40)}"` : 'Listening. Say "next" at any time', off: '' }[voice.ear]}</b></p>
               <small>Say repeat to see the last turn again, back to go further back, or stop. Your browser may use its own online service to recognise speech.</small>
             </>}
+          {canSpeak() && <button className="aloud" role="switch" aria-checked={aloud} onClick={() => { if (aloud) voice.hush(); setAloud(!aloud) }}><i />Read turns aloud</button>}
         </div>}
         <h2>{done && showSteps ? ending[0] : cur.title}</h2>
         <p className="step-text">{done && showSteps ? ending[1] : cur.text}</p>

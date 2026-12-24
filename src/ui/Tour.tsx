@@ -5,7 +5,7 @@ import type { CubeView } from '../three/CubeView'
 const MIX = parseAlg("R U R' F2 L' D B2 U' R2 F"), SCRAMBLED = applyAlg(SOLVED, MIX)
 const PAGES = [
   ['Show it your cube', 'Turn your cube in front of the camera. Each side is saved as soon as it is read, in any order.'],
-  ['Follow the arrows', 'An arrow shows every turn. Make it on your own cube, then go on. Or go hands-free: Sune reads the turns aloud and you just say "next".'],
+  ['Follow the arrows', 'An arrow shows every turn. Make it on your own cube, then go on. Hands full? Go hands-free and just say "next".'],
   ['Play and get faster', 'Try patterns and quick solves in Play, study in Learn, and race yourself in Timer.'],
 ] as const
 

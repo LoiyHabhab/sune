@@ -4,7 +4,7 @@ Learn to speed-solve a 3x3 cube. Scan the cube in your hands, then follow a 3D s
 
 - **Solve**: scan with a camera, photos or by hand, then pick a method: easy layer by layer, CFOP with a 2-look last layer, full CFOP, or a computer solution of about 20 turns
 - **Play**: turn the cube by dragging or by keyboard, with random-state scrambles and a clock
-- **Hands-free**: Sune reads each turn aloud and moves on when you say "next"
+- **Hands-free**: say "next" and Sune shows the following turn, and reads it aloud if you like
 - **Challenges**: quick solves, patterns, single steps of a solve and times to beat, with stars for few turns and speed
 - **Learn**: roadmap, all 41 F2L, 57 OLL and 21 PLL cases, flash-card practice, other methods, notation
 - **Backup**: save your times and stars to a file and restore them on another device

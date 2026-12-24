@@ -75,6 +75,13 @@ describe('hands-free', () => {
   it('comes back after a long silence, even if the microphone died quietly', () => { voice.start(); voice.say('First'); run(3000); ears.at(-1)!.deaf = true; run(13_000); hear('next'); expect(got).toEqual(['next']) })
   it('tries again when the microphone is busy', () => { phone = { startThrows: 2 }; voice.start(); voice.say('First'); run(6000); hear('next'); expect(got).toEqual(['next']) })
   it('goes on when a word is misheard, but not while speaking', () => { voice.start(); voice.say('First'); run(300); hear('text'); expect(got).toEqual([]); run(4000); hear('text'); expect(got).toEqual(['next']) })
+  it('never shows or obeys its own words, even when they arrive late', () => {
+    const shown: string[] = []
+    voice.stop(); voice = createVoice((c) => got.push(c), () => {}, (t) => { if (t) shown.push(t) })
+    voice.start(); voice.say('Back, counter-clockwise'); run(2700); hear('back counter clockwise'); run(3000); hear('left counter clockwise')
+    expect(got).toEqual([]); expect(shown).toEqual([])
+    hear('hello there'); expect(shown).toEqual(['hello there'])
+  })
   it('says so when blocked, and still reads aloud', () => { phone = { error: 'not-allowed' }; voice.start(); voice.say('First'); run(3000); voice.say('Second'); expect(states.at(-1)).toBe('blocked'); expect(said).toEqual(['First', 'Second']) })
   it('survives a short network fault but not a lasting one', () => { phone = { error: 'network' }; voice.start(); voice.say('First'); run(3500); phone = {}; run(3000); hear('next'); expect(got).toEqual(['next']); phone = { error: 'network' }; run(40_000); expect(states.at(-1)).toBe('unavailable') })
   it('stops completely', () => { voice.start(); voice.say('First'); run(3000); hear('stop'); voice.stop(); const n = ears.length; run(60_000); expect(ears).toHaveLength(n); expect(states.at(-1)).toBe('off') })

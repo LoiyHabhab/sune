@@ -45,6 +45,7 @@ interface Heard { results: ArrayLike<ArrayLike<{ transcript: string; confidence?
 interface Recognizer { lang: string; continuous: boolean; interimResults: boolean; start(): void; abort(): void; onstart: (() => void) | null; onresult: ((e: Heard) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null }
 type Maker = new () => Recognizer
 const maker = () => { const w = window as unknown as { SpeechRecognition?: Maker; webkitSpeechRecognition?: Maker }; return w.SpeechRecognition ?? w.webkitSpeechRecognition }
+export const canListen = () => !!maker()
 export const canSpeak = () => 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'
 
 export type Ear = 'off' | 'starting' | 'listening' | 'unavailable' | 'blocked'
@@ -54,6 +55,9 @@ const SILENCE = 8000
 
 /** The end of a sentence can still be on its way through the microphone. */
 const ECHO = 600
+/** Our own words can be written down later still. For this long, they are not taken as commands. */
+const LATE = 1500
+const wordsOf = (t: string): string[] => t.toLowerCase().match(/[a-z]+/g) ?? []
 
 /**
  * Listens all the time, also while speaking, so "next" can cut a sentence short. The microphone stays open from one
@@ -62,7 +66,7 @@ const ECHO = 600
 export function createVoice(onCommand: (c: Command) => void, onEar: (e: Ear) => void, onHeard: (text: string) => void, deafAfterSpeech = false) {
   let live = false, deaf = false, ear: Recognizer | null = null, turn = 0, failures = 0, quick = 0, waiting: string | null = null, begun = false
   /** The sentence being read out, or just finished. */
-  let saying = ''
+  let saying = '', said: string[] = [], saidUntil = 0
   let timer: ReturnType<typeof setTimeout> | undefined, poll: ReturnType<typeof setInterval> | undefined, tail: ReturnType<typeof setTimeout> | undefined
 
   const close = () => {
@@ -90,10 +94,11 @@ export function createVoice(onCommand: (c: Command) => void, onEar: (e: Ear) => 
     r.onresult = (e) => {
       failures = quick = 0; alive()
       const results = Array.from(e.results, (x) => ({ text: (x[0]?.transcript ?? '').trim(), final: !!x.isFinal, confidence: x[0]?.confidence ?? 0 }))
-      const own: string[] = saying.toLowerCase().match(/[a-z]+/g) ?? []
-      const words = fresh(results, Date.now()).filter((w) => !saying || (w.sure && !own.includes(w.word)))
-      const text = results.at(-1)?.text
-      if (!words.length) { if (text && !saying) onHeard(text); return }
+      const own = saying || Date.now() < saidUntil ? said : []
+      const words = fresh(results, Date.now()).filter((w) => !own.includes(w.word) && (w.sure || !saying))
+      const text = results.at(-1)?.text ?? '', theirs = wordsOf(text).filter((w) => !said.includes(w))
+      // Never report our own voice as something the person said.
+      if (!words.length) { if (!saying && theirs.length > wordsOf(text).length / 2) onHeard(text); return }
       quiet()
       onHeard(words.at(-1)!.command)
       for (const w of words) if (live) onCommand(w.command)
@@ -113,10 +118,11 @@ export function createVoice(onCommand: (c: Command) => void, onEar: (e: Ear) => 
     if (!begun) { waiting = text; return }
     const cut = quiet()
     const mine = turn, since = Date.now()
-    saying = text
+    saying = text; said = wordsOf(text)
     const over = () => {
       if (turn !== mine || !live) return
       turn++; clearInterval(poll); clearTimeout(tail)
+      saidUntil = Date.now() + LATE
       tail = setTimeout(() => { saying = '' }, ECHO)
       if (deafAfterSpeech) listen()
     }
@@ -149,10 +155,12 @@ export function createVoice(onCommand: (c: Command) => void, onEar: (e: Ear) => 
 
   return {
     say,
+    hushNow() { waiting = null; quiet() },
     /** Call from a tap: phones allow the voice and the microphone only then. */
-    start() {
+    start(aloud = true) {
       live = true; deaf = begun = false; failures = quick = 0; waiting = null
-      if (canSpeak()) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u) }
+      said = []
+      if (aloud && canSpeak()) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u) }
       onEar('starting'); listen()
     },
     stop() {
@@ -177,6 +185,6 @@ export function useVoice(onCommand: (c: Command) => void) {
     document.addEventListener('visibilitychange', wake)
     return () => { document.removeEventListener('visibilitychange', wake); voice.stop() }
   }, [voice])
-  const start = useCallback(() => voice.start(), [voice]), stop = useCallback(() => voice.stop(), [voice]), say = useCallback((t: string) => voice.say(t), [voice])
-  return { on: ear !== 'off', ear, heard, start, stop, say }
+  const start = useCallback((aloud: boolean) => voice.start(aloud), [voice]), stop = useCallback(() => voice.stop(), [voice]), say = useCallback((t: string) => voice.say(t), [voice]), hush = useCallback(() => voice.hushNow(), [voice])
+  return { on: ear !== 'off', ear, heard, start, stop, say, hush }
 }
