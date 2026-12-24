@@ -2,19 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { SOLVED, invertMove, isRotation, isSolved, type Move } from '../core/cube'
 import { newScramble } from '../solver/client'
 import type { CubeView } from '../three/CubeView'
-import { Icon } from './Icon'
+import { Pad, PlayTabs } from './Pad'
 import { cheer, click } from './sound'
 import { NO_SOLVES, averageOf, formatMs, timeOf, turnCount, useStored, type SolveRecord } from './store'
 
 type Phase = 'free' | 'scrambling' | 'ready' | 'running' | 'solved'
-const PAD: Move[] = ['U', 'D', 'L', 'R', 'F', 'B']
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; registerOnMove: (fn: ((m: Move) => void) | null) => void; onSolveThis: () => void }) {
   const [phase, setPhase] = useState<Phase>('free')
   const [history, setHistory] = useState<Move[]>([])
   const [elapsed, setElapsed] = useState(0)
-  const [prime, setPrime] = useState(false)
   const [error, setError] = useState('')
   const [solves, setSolves] = useStored<SolveRecord[]>('solves', NO_SOLVES)
   const [beaten, setBest] = useState<number | null>(null)
@@ -64,16 +62,6 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
     return () => cancelAnimationFrame(raf)
   }, [phase])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement).closest('input,textarea,select')) return
-      const k = e.key.toLowerCase()
-      if (/^[urfdlbmesxyz]$/.test(k)) turn((/[urfdlbmes]/.test(k) ? k.toUpperCase() : k) + (e.shiftKey ? "'" : ''))
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [turn])
-
   async function start() {
     setPhase('scrambling'); phaseRef.current = 'scrambling'
     remember([]); setElapsed(0); setError(''); turns.current = 0
@@ -97,6 +85,7 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
   const avg = averageOf(mine, 5)
   return (
     <div className="pane play">
+      <PlayTabs on="free" />
       <p className={`clock ${phase}`} role="timer">{formatMs(elapsed)}</p>
       <p className="clock-note">{{
         free: 'Drag a face to turn it. Drag beside the cube to look around.',
@@ -110,12 +99,7 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
         <button className="btn primary" onClick={start} disabled={phase === 'scrambling'}>{phase === 'free' ? 'Scramble and play' : 'New scramble'}</button>
         <button className="btn" onClick={onSolveThis} disabled={phase === 'scrambling'}>Show me how</button>
       </div>
-      <div className="pad" role="group" aria-label="Turn a face">
-        {PAD.map((f) => <button key={f} onClick={() => turn(f + (prime ? "'" : ''))} disabled={phase === 'scrambling'}>{f}{prime ? "'" : ''}</button>)}
-        <button className="mod" aria-pressed={prime} onClick={() => setPrime(!prime)}>Reverse</button>
-        <button className="mod" onClick={undo} disabled={!history.length || phase === 'scrambling'}><Icon name="undo" />Undo</button>
-        <button className="mod" onClick={reset} disabled={phase === 'scrambling'}>Reset</button>
-      </div>
+      <Pad turn={turn} undo={undo} reset={reset} canUndo={!!history.length} disabled={phase === 'scrambling'} />
       <dl className="stats">
         <div><dt>Best</dt><dd>{mine.length ? formatMs(best) : '–'}</dd></div>
         <div><dt>Average of 5</dt><dd>{avg === null ? '–' : formatMs(avg)}</dd></div>

@@ -9,6 +9,7 @@ import { Play, reducedMotion } from './Play'
 import { Icon } from './Icon'
 import { Solve } from './Solve'
 import { useStored } from './store'
+import { Challenges } from './Challenges'
 import { Timer } from './Timer'
 
 const NAV = [['solve', 'Solve'], ['play', 'Play'], ['learn', 'Learn'], ['timer', 'Timer']] as const
@@ -67,13 +68,14 @@ export function App() {
   let body: ReactNode = null
   if (view) {
     if (page === 'scan') body = <div className="pane"><Scanner onProgress={scanned} onComplete={solveFrom} onCancel={() => { location.hash = 'solve' }} /></div>
+    else if (page === 'play' && route[1] === 'challenges') body = <Challenges view={view} registerOnMove={register} id={route[2]} />
     else if (page === 'play') body = <Play view={view} registerOnMove={register} onSolveThis={showHow} />
     else if (page === 'timer') body = <Timer view={view} />
     else if (page === 'learn') body = <Learn view={view} registerOnMove={register} path={route.slice(1)} />
     else body = <Solve view={view} registerOnMove={register} cube={cube} example={example} onCube={(s) => { setCube(s); setExample(true); setHome(false) }} onHome={() => setHome(true)} onResume={loaded && !example ? () => setHome(false) : undefined} onScan={() => { location.hash = 'scan' }} />
   }
   return (
-    <div className={`app page-${page}${page === 'learn' ? ` learn-${route[2] ? 'cube' : 'list'}` : ''}`}>
+    <div className={`app page-${page}${page === 'learn' || (page === 'play' && route[1]) ? ` learn-${route[2] ? 'cube' : 'list'}` : ''}`}>
       <header>
         <a className="brand" href="#solve" onClick={() => setHome(true)}><img src="./icon.svg" alt="" width="28" height="28" />Sune</a>
         <button className="icon sound" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label="Turn sounds"><Icon name={sound ? 'sound' : 'mute'} /></button>

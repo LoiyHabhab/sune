@@ -4,8 +4,9 @@ Learn to speed-solve a 3x3 cube. Scan the cube in your hands, then follow a 3D s
 
 - **Solve**: scan with a camera, photos or by hand, then pick a method: easy layer by layer, CFOP with a 2-look last layer, full CFOP, or a computer solution of about 20 turns
 - **Play**: turn the cube by dragging or by keyboard, with random-state scrambles and a clock
+- **Challenges**: quick solves, patterns, single steps of a solve and times to beat, with stars for few turns and speed
 - **Learn**: roadmap, all 41 F2L, 57 OLL and 21 PLL cases, flash-card practice, other methods, notation
-- **Timer**: scrambles, penalties and averages for your real cube
+- **Timer**: your own mix or a guided scramble, penalties and averages for your real cube
 
 It installs as an app from the browser ("Get the app" on the first screen) and works offline after that.
 
