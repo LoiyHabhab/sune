@@ -3,7 +3,8 @@ import { SOLVED, applyAlg, invertAlg, isRotation, isSolved, parseAlg, type Facel
 import { CORNERS, EDGES, checkCube, type CubieState } from '../src/core/pieces'
 import { ALGS, algById } from '../src/data/algs'
 import { METHODS } from '../src/data/methods'
-import { NOTATION, TRIGGERS } from '../src/data/notation'
+import { TRIGGERS } from '../src/data/notation'
+import { inWords } from '../src/ui/words'
 import { ROADMAP } from '../src/data/roadmap'
 
 /** Solved, held yellow up and green front. */
@@ -479,7 +480,8 @@ describe('roadmap and notation', () => {
     expect(ROADMAP.find((r) => r.id === 'two-look-ll')!.cases!.every((id) => algById(id)!.twoLook)).toBe(true)
   })
   it('parses, and says what the engine does', () => {
-    for (const n of NOTATION) expect(parseAlg(n.move)).toHaveLength(1)
+    for (const l of 'RLUDFBrludfbMESxyz') for (const t of ['', "'", '2']) { expect(parseAlg(l + t)).toHaveLength(1); expect(inWords(l + t).length).toBeGreaterThan(9) }
+    expect([inWords('R'), inWords("R'"), inWords('L'), inWords('U'), inWords('D'), inWords('M')].map((x) => /(up|down|left|right)(,|$)/.exec(x)![1])).toEqual(['up', 'down', 'down', 'left', 'right', 'down'])
     const where = (move: string, face: string) => 'URFDLB'[Math.floor(applyAlg(SOLVED, move).split('').findIndex((c, i) => c === face && Math.floor(i / 9) !== 'URFDLB'.indexOf(face)) / 9)]
     // Front stickers go: up for R, down for L and M, left for U, right for D and E. Top stickers go right for F and S, left for B.
     expect(['R', 'L', 'M', 'U', 'D', 'E'].map((m) => where(m, 'F'))).toEqual(['U', 'D', 'D', 'L', 'R', 'R'])

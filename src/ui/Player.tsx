@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { algPerm, applyMove, countMoves, invertMove, isRotation, type Facelets, type Move } from '../core/cube'
+import { lessonFor } from '../data/lessons'
 import type { SolutionStep } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
 import { canListen, canSpeak, useVoice, type Command } from './voice'
@@ -7,6 +8,7 @@ import { useAwake } from './awake'
 import { click } from './sound'
 import { useStored } from './store'
 import { Icon } from './Icon'
+import { inWords } from './words'
 
 const COLOR_CLASS: Record<string, string> = { U: 'white', R: 'red', F: 'green', D: 'yellow', L: 'orange', B: 'blue' }
 const CENTER: Record<string, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49 }
@@ -34,7 +36,7 @@ export type RegisterOnMove = (fn: ((m: Move) => void) | null) => void
 const WHOLE = ['Solved', 'That is the whole solve. Go back through any step, or try another method on the same cube.'] as const
 const NO_PLACE: { id: string; at: number } | null = null
 
-export function Player({ view, registerOnMove, start, steps, autoStart = false, showSteps = true, saveAs, ending = WHOLE, onEnd }: { /** Remember the place in this solution under this name. */ saveAs?: string; ending?: readonly [string, string]; view: CubeView; registerOnMove: RegisterOnMove; start: Facelets; steps: SolutionStep[]; autoStart?: boolean; showSteps?: boolean; onEnd?: () => void }) {
+export function Player({ view, registerOnMove, start, steps, autoStart = false, showSteps = true, lessons = false, saveAs, ending = WHOLE, onEnd }: { /** Remember the place in this solution under this name. */ saveAs?: string; ending?: readonly [string, string]; view: CubeView; registerOnMove: RegisterOnMove; start: Facelets; steps: SolutionStep[]; /** Offer the lesson that explains each stage. */ lessons?: boolean; autoStart?: boolean; showSteps?: boolean; onEnd?: () => void }) {
   const flat = useMemo(() => steps.flatMap((s, si) => s.moves.map((move, mi) => ({ move, si, mi }))), [steps])
   const states = useMemo(() => flat.reduce<Facelets[]>((a, f) => [...a, applyMove(a[a.length - 1], f.move)], [start]), [flat, start])
   const [place, setPlace] = useStored<{ id: string; at: number } | null>('step', NO_PLACE)
@@ -130,7 +132,7 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
       } else if (want[1] === '2' && [want[0], `${want[0]}'`].some((q) => view.state === applyMove(states[from], q))) {
         setFeedback(`Halfway. ${want} is a half turn, so turn it once more.`)
       } else {
-        setFeedback(isRotation(want) ? 'First turn the whole cube: tap the next arrow below.' : `That was ${m}. The next turn is ${want}: ${describeMove(want).toLowerCase()}.`)
+        setFeedback(isRotation(want) ? 'First turn the whole cube: tap the next arrow below.' : `That was ${m}. The next turn is ${want}: ${inWords(want).toLowerCase()}.`)
         const back = invertMove(m)
         void view.play(back, 260).then(() => { if (at.current === from && view.state !== states[from]) view.setState(states[from]) })
       }
@@ -221,7 +223,7 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
           {canSpeak() && <button className="aloud" role="switch" aria-checked={aloud} onClick={() => { if (aloud) voice.hush(); setAloud(!aloud) }}><i />Read turns aloud</button>}
         </div>}
         <h2>{done && showSteps ? ending[0] : cur.title}</h2>
-        <p className="step-text">{done && showSteps ? ending[1] : cur.text}</p>
+        <p className="step-text">{done && showSteps ? ending[1] : cur.text}{lessons && !done && lessonFor(cur.stage) && <> <a href={`#learn/lesson/${lessonFor(cur.stage)!.id}`}>Show me how this step works</a></>}</p>
         <div className="chips" role="group" aria-label="Moves in this step">
           {cur.moves.map((m, i) => {
             const n = offset + i
@@ -229,7 +231,7 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
           })}
         </div>
         {!done && !playing && <p className="try">Turn the cube yourself, or use the buttons.</p>}
-        <p className="move-words" aria-live="polite">{done ? '\u00a0' : feedback || `Next: ${flat[cursor].move}. ${describeMove(flat[cursor].move)}.`}</p>
+        <p className="move-words" aria-live="polite">{done ? '\u00a0' : feedback || `Next: ${flat[cursor].move}. ${inWords(flat[cursor].move)}.`}</p>
       </section>
       <div className="transport">
         <button className="icon" onClick={() => jump(cursor > offset ? offset : Math.max(0, flat.findIndex((f) => f.si === Math.max(0, here.si - 1))))} aria-label="Back to start of step"><Icon name="start" /></button>

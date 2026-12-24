@@ -6,7 +6,7 @@ Play a cube, scan a real one, get a 3D guided solution (beginner / CFOP / shorte
 | Path | Owns |
 | --- | --- |
 | `src/core` | Cube engine: 54-sticker state, moves, validity. Pure. No imports from elsewhere |
-| `src/data` | Algorithms, method guides, roadmap. Types in `types.ts`. Every algorithm is machine-checked in tests |
+| `src/data` | Algorithms, method guides, roadmap, and the lessons (`lessons.ts`: one idea per card, each with the cube position it talks about). Types in `types.ts`. Every algorithm is machine-checked in tests |
 | `src/solver` | Beginner, CFOP and two-phase solvers, run in a worker |
 | `src/three` | `CubeView`: the 3D cube. Imperative class, no React |
 | `src/scan` | Colour reading, clustering, face-orientation repair, camera component |

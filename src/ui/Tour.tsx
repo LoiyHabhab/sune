@@ -6,11 +6,11 @@ const MIX = parseAlg("R U R' F2 L' D B2 U' R2 F"), SCRAMBLED = applyAlg(SOLVED, 
 const PAGES = [
   ['Show it your cube', 'Turn your cube in front of the camera. Each side is saved as soon as it is read, in any order.'],
   ['Follow the arrows', 'An arrow shows every turn. Make it on your own cube, then go on. Hands full? Go hands-free and just say "next".'],
-  ['Play and get faster', 'Try patterns and quick solves in Play, study in Learn, and race yourself in Timer.'],
+  ['Have you solved one before?', 'If not, the lessons take you there from zero, one small step at a time. If you have, scan your cube or look around.'],
 ] as const
 
 /** Three short pages on the first visit, each acted out by the cube. */
-export function Tour({ view, onDone, onScan }: { view: CubeView; onDone: () => void; onScan: () => void }) {
+export function Tour({ view, onDone, onLearn, onScan }: { view: CubeView; onLearn: () => void; onDone: () => void; onScan: () => void }) {
   const [page, setPage] = useState(0)
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -40,7 +40,7 @@ export function Tour({ view, onDone, onScan }: { view: CubeView; onDone: () => v
       <h1 ref={title} tabIndex={-1}>{PAGES[page][0]}</h1>
       <p>{PAGES[page][1]}</p>
       <div className="row">
-        {last ? <><button className="btn primary" onClick={onScan}>Scan my cube</button><button className="btn" onClick={onDone}>Look around</button></>
+        {last ? <><button className="btn primary" onClick={onLearn}>Teach me</button><button className="btn" onClick={onScan}>Scan my cube</button></>
           : <button className="btn primary" onClick={() => setPage(page + 1)}>Next</button>}
         {page > 0 && <button className="btn quiet" onClick={() => setPage(page - 1)}>Back</button>}
       </div>

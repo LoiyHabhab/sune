@@ -82,7 +82,7 @@ export function App() {
     else body = <Solve view={view} registerOnMove={register} cube={cube} slot={slot} onExample={() => open(randomCube(), 'example')} onHome={() => { location.hash = 'solve' }} onResume={cubes.mine ? () => { location.hash = 'solve/mine' } : undefined} onScan={() => { location.hash = 'scan' }} />
   }
   return (
-    <div className={`app page-${page}${page === 'learn' || (page === 'play' && route[1]) ? ` learn-${route[2] ? 'cube' : 'list'}` : ''}`}>
+    <div className={`app page-${page}${page === 'learn' || (page === 'play' && route[1]) ? ` learn-${route[2] || ['notation', 'methods'].includes(route[1]) ? 'cube' : 'list'}${route[1] === 'lesson' ? ' in-lesson' : ''}` : ''}`}>
       <header>
         <a className="brand" href="#solve"><img src="./icon.svg" alt="" width="28" height="28" />Sune</a>
         <button className="icon sound" onClick={() => setSound(!sound)} aria-pressed={sound} aria-label="Turn sounds"><Icon name={sound ? 'sound' : 'mute'} /></button>

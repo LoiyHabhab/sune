@@ -1,6 +1,6 @@
 import { SOLVED, algPerm, applyAlg, invertAlg, type Facelets } from '../core/cube'
 import { CORNERS, EDGES } from '../core/pieces'
-import type { AlgCase } from '../data/types'
+import type { AlgCase } from './types'
 
 export const YELLOW_UP = applyAlg(SOLVED, 'z2')
 const CUBIE_OF = new Map<number, readonly number[]>([...CORNERS, ...EDGES].flatMap((c) => c.map((i): [number, readonly number[]] => [i, c])))

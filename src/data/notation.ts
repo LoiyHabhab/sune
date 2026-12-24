@@ -1,27 +1,3 @@
-/** Letters turn clockwise as you look straight at that face. */
-export const NOTATION: { move: string; meaning: string }[] = [
-  { move: 'R', meaning: 'Right face, a quarter turn clockwise (the front of it goes up).' },
-  { move: 'L', meaning: 'Left face, clockwise (the front of it goes down).' },
-  { move: 'U', meaning: 'Top face, clockwise seen from above (the front of it goes left).' },
-  { move: 'D', meaning: 'Bottom face, clockwise seen from below (the front of it goes right).' },
-  { move: 'F', meaning: 'Front face, clockwise (the top of it goes right).' },
-  { move: 'B', meaning: 'Back face, clockwise seen from behind (the top of it goes left).' },
-  { move: "R'", meaning: 'Say "R prime". A prime turns the same layer the other way, counter-clockwise.' },
-  { move: 'R2', meaning: 'A half turn. Direction does not matter.' },
-  { move: 'r', meaning: 'Wide turn: the right face and the middle slice together, in the direction of R. Also written Rw.' },
-  { move: 'l', meaning: 'Wide turn: the left face and the middle slice together, in the direction of L.' },
-  { move: 'u', meaning: 'Wide turn: the top two layers together, in the direction of U.' },
-  { move: 'd', meaning: 'Wide turn: the bottom two layers together, in the direction of D.' },
-  { move: 'f', meaning: 'Wide turn: the front two layers together, in the direction of F.' },
-  { move: 'b', meaning: 'Wide turn: the back two layers together, in the direction of B.' },
-  { move: 'M', meaning: 'The slice between left and right, in the direction of L (the front goes down).' },
-  { move: 'E', meaning: 'The slice between top and bottom, in the direction of D (the front goes right).' },
-  { move: 'S', meaning: 'The slice between front and back, in the direction of F (the top goes right).' },
-  { move: 'x', meaning: 'Turn the whole cube in the direction of R: the front becomes the top.' },
-  { move: 'y', meaning: 'Turn the whole cube in the direction of U: the right side becomes the front.' },
-  { move: 'z', meaning: 'Turn the whole cube in the direction of F: the left side becomes the top.' },
-]
-
 /** Short move groups that show up inside dozens of algorithms. Learn these as one motion each. */
 export const TRIGGERS: { name: string; alg: string; note: string }[] = [
   { name: 'Righty trigger', alg: "R U R' U'", note: 'The most common trigger. Cubers usually call it the sexy move. Six in a row bring the cube back to where it started.' },

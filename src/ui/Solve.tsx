@@ -53,7 +53,7 @@ export function Solve({ view, registerOnMove, cube, slot, onExample, onScan, onH
   const example = slot === 'example'
   const finished = useCallback(() => { view.celebrate(); cheer() }, [view])
 
-  if (!cube && !toured) return <Tour view={view} onDone={() => setToured(true)} onScan={() => { setToured(true); onScan() }} />
+  if (!cube && !toured) return <Tour view={view} onDone={() => setToured(true)} onLearn={() => { setToured(true); location.hash = 'learn' }} onScan={() => { setToured(true); onScan() }} />
   if (!cube) return (
     <div className="pane intro">
       <h1>Solve the cube in your hands</h1>
@@ -61,10 +61,10 @@ export function Solve({ view, registerOnMove, cube, slot, onExample, onScan, onH
       {onResume && <button className="btn resume" onClick={onResume}>Return to your cube's solution</button>}
       <div className="row">
         <button className="btn primary" onClick={onScan}>Scan my cube</button>
-        <a className="btn" href="#play">Play on screen</a>
+        <a className="btn" href="#learn">Teach me to solve it</a>
         <button className="btn quiet" onClick={onExample}>Show me an example</button>
       </div>
-      <p className="note">No cube with you? Play on screen instead. Camera pictures never leave your device.</p>
+      <p className="note">No cube with you? <a href="#play">Play on screen</a> instead. Camera pictures never leave your device.</p>
       <Install />
       <Backup />
       <button className="btn quiet again" onClick={() => setToured(false)}>Show me around</button>
@@ -81,7 +81,7 @@ export function Solve({ view, registerOnMove, cube, slot, onExample, onScan, onH
         {METHODS.map((m) => <button key={m.id} role="radio" aria-checked={m.id === method} onClick={() => setMethod(m.id)}><b>{m.name}</b><span>{turns[m.id] === undefined ? '\u00a0' : turnCount(turns[m.id]!)}</span></button>)}
       </div>
       <p className="note about">{METHODS.find((m) => m.id === method)!.about}</p>
-      {error ? <p className="error" role="alert">{error}</p> : solution ? <Player key={method + cube} view={view} registerOnMove={registerOnMove} start={solution.start} steps={solution.steps} saveAs={method + cube} onEnd={finished} /> : <p className="note">Working it out</p>}
+      {error ? <p className="error" role="alert">{error}</p> : solution ? <Player key={method + cube} view={view} registerOnMove={registerOnMove} start={solution.start} steps={solution.steps} saveAs={method + cube} lessons={method === 'beginner'} onEnd={finished} /> : <p className="note">Working it out</p>}
       <div className="row foot">
         <button className="btn" onClick={onExample}>{example ? 'Another example' : 'Show me an example'}</button>
       </div>
