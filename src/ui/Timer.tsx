@@ -3,8 +3,9 @@ import { SOLVED, applyAlg, applyMove, type Facelets, type Move } from '../core/c
 import { newScramble } from '../solver/client'
 import type { CubeView } from '../three/CubeView'
 import { chipColor, describeMove } from './Player'
+import { useAwake } from './awake'
 import { cheer, click } from './sound'
-import { NO_SOLVES, averageOf, formatMs, timeOf, useStored, type SolveRecord } from './store'
+import { NO_SOLVES, TOO_FAST, averageOf, formatMs, timeOf, useStored, type SolveRecord } from './store'
 
 type Phase = 'idle' | 'holding' | 'armed' | 'running'
 
@@ -17,6 +18,8 @@ export function Timer({ view }: { view: CubeView }) {
   const [elapsed, setElapsed] = useState(0)
   const [solves, setSolves] = useStored<SolveRecord[]>('solves', NO_SOLVES)
   const [news, setNews] = useState('')
+  /** The time just deleted, until it is put back or the screen is left. */
+  const [gone, setGone] = useState<SolveRecord | null>(null)
   const solvesRef = useRef(solves); solvesRef.current = solves
   const ref = useRef<Phase>('idle'), t0 = useRef(0), hold = useRef(0), text = useRef(''), stoppedAt = useRef(0)
   /** Off: the cube was mixed any way the person liked, and there is nothing to match. */
@@ -26,6 +29,7 @@ export function Timer({ view }: { view: CubeView }) {
   const [guide, setGuide] = useState<number | null>(null)
   const at = useRef<number | null>(null)
   const states = useMemo(() => scramble.reduce<Facelets[]>((a, m) => [...a, applyMove(a[a.length - 1], m)], [SOLVED]), [scramble])
+  useAwake(phase !== 'idle' || guide !== null, phase === 'idle' ? guide : 'timing')
   const step2 = useRef<HTMLElement>(null)
   const goTo = (n: number | null) => {
     at.current = n; setGuide(n)
@@ -53,7 +57,9 @@ export function Timer({ view }: { view: CubeView }) {
     if (ref.current === 'running') {
       const ms = performance.now() - t0.current
       stoppedAt.current = performance.now()
-      go('idle'); setElapsed(ms)
+      go('idle')
+      if (ms < TOO_FAST) { setElapsed(0); setNews(`Stopped after ${formatMs(ms)}, so it was not saved. Hold to start again.`); click(); return }
+      setElapsed(ms)
       const old = Math.min(...solvesRef.current.filter((s) => s.kind === 'real').map(timeOf))
       const first = !Number.isFinite(old)
       setNews(!first && ms < old ? `New best, ${formatMs(old - ms)} faster` : '')
@@ -63,7 +69,7 @@ export function Timer({ view }: { view: CubeView }) {
       fresh()
     } else if (ref.current === 'idle' && (text.current || !givenRef.current) && performance.now() - stoppedAt.current > 500) {
       go('holding')
-      hold.current = window.setTimeout(() => { go('armed'); setElapsed(0) }, 400)
+      hold.current = window.setTimeout(() => { go('armed'); setElapsed(0); setNews('') }, 400)
     }
   }, [fresh, setSolves])
   const up = useCallback(() => {
@@ -77,10 +83,13 @@ export function Timer({ view }: { view: CubeView }) {
     const kd = (e: KeyboardEvent) => { if (ref.current === 'running' || isSpace(e)) { if (!e.repeat) down(); e.preventDefault() } }
     const ku = (e: KeyboardEvent) => { if (isSpace(e)) { e.preventDefault(); up() } }
     // Any touch stops the clock: nobody should have to aim at the end of a solve.
-    const touch = (e: PointerEvent) => { if (ref.current === 'running') { e.preventDefault(); down() } }
-    window.addEventListener('pointerdown', touch, true)
+    // The same touch must not also press what is under it, such as Delete or another tab.
+    let swallow = false
+    const touch = (e: PointerEvent) => { swallow = ref.current === 'running'; if (swallow) { e.preventDefault(); down() } }
+    const tap = (e: MouseEvent) => { if (swallow && e.detail) { e.preventDefault(); e.stopPropagation() } swallow = false }
+    window.addEventListener('pointerdown', touch, true); window.addEventListener('click', tap, true)
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', cancel)
-    return () => { clearTimeout(hold.current); window.removeEventListener('pointerdown', touch, true); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', cancel) }
+    return () => { clearTimeout(hold.current); window.removeEventListener('pointerdown', touch, true); window.removeEventListener('click', tap, true); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', cancel) }
   }, [cancel, down, up])
   useEffect(() => {
     if (phase !== 'running') return
@@ -93,6 +102,9 @@ export function Timer({ view }: { view: CubeView }) {
   const mine = solves.filter((s) => s.kind === 'real')
   const last = mine[mine.length - 1]
   const edit = (rec: SolveRecord, change: Partial<SolveRecord> | null) => setSolves((all) => all.flatMap((s) => (s !== rec ? [s] : change ? [{ ...s, ...change }] : [])))
+  const remove = (s: SolveRecord) => { edit(s, null); setGone(s) }
+  const putBack = () => { if (gone) setSolves((all) => [...all, gone].sort((a, b) => a.at - b.at)); setGone(null) }
+  const rows = (gone ? [...mine, gone].sort((a, b) => a.at - b.at) : mine).slice(-50).reverse()
   const penalty = (p: '+2' | 'dnf') => edit(last, { penalty: last.penalty === p ? undefined : p })
   const stat = (v: number | null) => (v === null ? '–' : formatMs(v))
   return (
@@ -143,8 +155,8 @@ export function Timer({ view }: { view: CubeView }) {
         <div><dt>Average of 5</dt><dd>{stat(averageOf(mine, 5))}</dd></div>
         <div><dt>Average of 12</dt><dd>{stat(averageOf(mine, 12))}</dd></div>
       </dl>
-      {mine.length > 0 && <ol className="times" reversed>
-        {[...mine].reverse().slice(0, 50).map((s) => <li key={s.at}><b>{formatMs(timeOf(s))}{s.penalty === '+2' ? ' (+2)' : ''}</b><code>{s.scramble || 'Your own mix'}</code><button onClick={() => edit(s, null)} aria-label={`Delete ${formatMs(timeOf(s))}`}>Delete</button></li>)}
+      {rows.length > 0 && <ol className="times" reversed>
+        {rows.map((s) => s === gone ? <li key={s.at} role="status"><b>Deleted</b><code>{formatMs(timeOf(s))}</code><button onClick={putBack}>Undo</button></li> : <li key={s.at}><b>{formatMs(timeOf(s))}{s.penalty === '+2' ? ' (+2)' : ''}</b><code>{s.scramble || 'Your own mix'}</code><button onClick={() => remove(s)} aria-label={`Delete ${formatMs(timeOf(s))}`}>Delete</button></li>)}
       </ol>}
     </div>
   )

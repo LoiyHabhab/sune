@@ -5,6 +5,8 @@ import { Capture, type Source } from './Capture'
 import { BLANK, STEPS, blankWithCentres, partialState, type Shots } from './guide'
 import { resolveScan } from './orient'
 import { Review } from './Review'
+import { useStored } from '../ui/store'
+import { useAwake } from '../ui/awake'
 import './scan.css'
 
 export interface ScannerProps {
@@ -16,6 +18,9 @@ export interface ScannerProps {
 
 interface Draft { state: Facelets; confidence: number[]; turned: Face[]; ambiguous: boolean }
 const EMPTY: Draft = { state: blankWithCentres, confidence: Array(54).fill(1) as number[], turned: [], ambiguous: false }
+/** Kept while the person looks elsewhere or the phone reloads the page. Only colours, never pictures. */
+interface Saved { shots: Shots; draft: Draft; phase: 'capture' | 'review'; edited: boolean; source: Source }
+const NOTHING: Saved | null = null
 type Phase = 'intro' | 'capture' | 'review'
 
 export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
@@ -26,12 +31,14 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
   const [redo, setRedo] = useState(false)
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const [edited, setEdited] = useState(false)
+  const [saved, setSaved] = useStored<Saved | null>('scan', NOTHING)
   const [spoken, setSpoken] = useState('')
   const root = useRef<HTMLElement>(null)
   const progress = useRef(onProgress)
   useEffect(() => { progress.current = onProgress })
   const say = useCallback((text: string) => setSpoken(text), [])
 
+  useAwake(phase === 'capture', shots)
   const shownState = phase === 'review' ? draft.state : phase === 'intro' ? BLANK : redo ? draft.state : partialState(shots)
   useEffect(() => { progress.current?.(shownState) }, [shownState])
   useEffect(() => {
@@ -39,8 +46,20 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
     root.current?.scrollIntoView?.({ block: 'nearest' })
   }, [phase])
 
-  const begin = (s: Source) => { setSource(s); setPhase('capture') }
+  useEffect(() => {
+    if (phase === 'intro' || (!Object.keys(shots).length && !edited)) return
+    setSaved({ shots, draft, phase: redo ? 'review' : phase, edited, source })
+  }, [phase, shots, draft, redo, edited, source, setSaved])
+
+  const begin = (s: Source) => { setSaved(null); setSource(s); setPhase('capture') }
+  const resume = (s: Saved) => {
+    setShots(s.shots); setDraft(s.draft); setEdited(s.edited); setSource(s.source === 'photo' ? 'photo' : 'camera')
+    setTarget(STEPS.find((x) => !s.shots[x.face])?.face ?? STEPS[0].face)
+    setPhase(s.phase === 'review' ? 'review' : 'capture')
+  }
+  const finish = (s: Facelets) => { setSaved(null); onComplete(s) }
   const byHand = () => { setDraft((d) => (redo ? d : { ...EMPTY, state: fillCentres(partialState(shots)) })); setEdited(true); setRedo(false); setPhase('review') }
+  const newByHand = () => { setSaved(null); byHand() }
 
   const keep = (face: Face, colors: RGB[]) => {
     const next: Shots = { ...shots, [face]: colors }
@@ -56,7 +75,7 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
     if (missing) { setShots(next); setTarget(missing.face); return }
     const r = resolveScan(FACES.map((f) => next[f]!), FACES)
     // Nothing to ask about: straight to the solution.
-    if (!redo && r.legal && !r.ambiguous && Math.min(...r.confidence) >= LOW_CONFIDENCE) { onComplete(r.facelets); return }
+    if (!redo && r.legal && !r.ambiguous && Math.min(...r.confidence) >= LOW_CONFIDENCE) { finish(r.facelets); return }
     // Keep each capture under the face its centre turned out to be.
     setShots(Object.fromEntries(FACES.map((f, i) => [f, next[FACES[r.source[i]]]!])) as Shots)
     const fresh: Draft = { state: r.facelets, confidence: r.confidence, turned: FACES.filter((_, f) => r.rotations[f]), ambiguous: r.ambiguous }
@@ -73,7 +92,7 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
       <div className="scan-bar">
         <span>{phase === 'intro' ? '' : 'Scan your cube'}</span>
         {redo && phase === 'capture' && <button type="button" className="scan-link" onClick={() => { setRedo(false); setPhase('review') }}>Back to check</button>}
-        <button type="button" className="scan-link" onClick={onCancel}>Cancel</button>
+        <button type="button" className="scan-link" onClick={onCancel}>{phase === 'intro' ? 'Cancel' : 'Close'}</button>
       </div>
       {phase === 'intro' && (
         <div className="scan-intro">
@@ -84,10 +103,11 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
             <li>Any order, any way up. Sune works out how they fit together.</li>
             <li>Pictures stay on this device.</li>
           </ul>
-          <button type="button" className="scan-button scan-primary" onClick={() => begin('camera')}>Start camera</button>
+          {saved && <button type="button" className="scan-button scan-primary" onClick={() => resume(saved)}>{saved.phase === 'review' ? 'Continue checking your cube' : `Continue, ${Object.keys(saved.shots).length} of 6 sides done`}</button>}
+          <button type="button" className={`scan-button${saved ? '' : ' scan-primary'}`} onClick={() => begin('camera')}>{saved ? 'Start a new scan' : 'Start camera'}</button>
           <div className="scan-row">
             <button type="button" className="scan-button" onClick={() => begin('photo')}>Use photos</button>
-            <button type="button" className="scan-button" onClick={byHand}>Enter by hand</button>
+            <button type="button" className="scan-button" onClick={newByHand}>Enter by hand</button>
           </div>
         </div>
       )}
@@ -101,7 +121,7 @@ export function Scanner({ onProgress, onComplete, onCancel }: ScannerProps) {
             setDraft((d) => ({ state, turned: [], ambiguous: false, confidence: d.confidence.map((c, i) => (touched.includes(i) ? 1 : c)) }))
           }}
           onRetake={(f) => { setTarget(f); setRedo(true); setPhase('capture') }}
-          onUse={() => onComplete(draft.state)} />
+          onUse={() => finish(draft.state)} />
       )}
       <p className="scan-sr" aria-live="polite">{spoken}</p>
     </section>

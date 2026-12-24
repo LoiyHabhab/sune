@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { algPerm, applyMove, countMoves, invertMove, isRotation, type Facelets, type Move } from '../core/cube'
 import type { SolutionStep } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
+import { useAwake } from './awake'
 import { click } from './sound'
 import { useStored } from './store'
 import { Icon } from './Icon'
@@ -23,10 +24,16 @@ const SPEEDS = [['Slow', 900], ['Normal', 480], ['Fast', 220]] as const
 /** Plays steps on the shared 3D cube. Every position is derived from the start state, so it can never drift. */
 export type RegisterOnMove = (fn: ((m: Move) => void) | null) => void
 
-export function Player({ view, registerOnMove, start, steps, autoStart = false, showSteps = true, onEnd }: { view: CubeView; registerOnMove: RegisterOnMove; start: Facelets; steps: SolutionStep[]; autoStart?: boolean; showSteps?: boolean; onEnd?: () => void }) {
+const WHOLE = ['Solved', 'That is the whole solve. Go back through any step, or try another method on the same cube.'] as const
+const NO_PLACE: { id: string; at: number } | null = null
+
+export function Player({ view, registerOnMove, start, steps, autoStart = false, showSteps = true, saveAs, ending = WHOLE, onEnd }: { /** Remember the place in this solution under this name. */ saveAs?: string; ending?: readonly [string, string]; view: CubeView; registerOnMove: RegisterOnMove; start: Facelets; steps: SolutionStep[]; autoStart?: boolean; showSteps?: boolean; onEnd?: () => void }) {
   const flat = useMemo(() => steps.flatMap((s, si) => s.moves.map((move, mi) => ({ move, si, mi }))), [steps])
   const states = useMemo(() => flat.reduce<Facelets[]>((a, f) => [...a, applyMove(a[a.length - 1], f.move)], [start]), [flat, start])
-  const [cursor, setCursor] = useState(0)
+  const [place, setPlace] = useStored<{ id: string; at: number } | null>('step', NO_PLACE)
+  const [from] = useState(() => (saveAs && place?.id === saveAs && place.at <= flat.length ? { start, at: place.at } : null))
+  const [cursor, setCursor] = useState(from?.at ?? 0)
+  useEffect(() => { if (saveAs) setPlace({ id: saveAs, at: cursor }) }, [cursor, saveAs, setPlace])
   const [playing, setPlaying] = useState(autoStart)
   const [speed, setSpeed] = useStored('speed', 1)
   const [feedback, setFeedback] = useState('')
@@ -34,6 +41,7 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
   const list = useRef<HTMLOListElement>(null), card = useRef<HTMLElement>(null)
   const here = flat[Math.min(cursor, flat.length - 1)]
   const done = cursor >= flat.length
+  useAwake(!done, cursor)
 
   const decorate = useCallback((c: number) => {
     const f = flat[c]
@@ -75,14 +83,15 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
   }, [decorate, flat, onEnd, states, view])
 
   useEffect(() => {
-    at.current = 0
-    setCursor(0)
+    const first = from?.start === start ? from.at : 0
+    at.current = first
+    setCursor(first)
     setFeedback('')
     setPlaying(autoStart)
-    view.setState(start)
-    decorate(0)
+    view.setState(states[first])
+    decorate(first)
     return () => { view.setFocus(null); view.showHint(null) }
-  }, [autoStart, decorate, start, view])
+  }, [autoStart, decorate, from, start, states, view])
 
   useEffect(() => {
     if (!playing) return
@@ -151,8 +160,8 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
     <div className="player">
       <section className="step-card" ref={card}>
         {showSteps && <p className="step-meta">{cur.stage}, step {here.si + 1} of {steps.length}</p>}
-        <h2>{done && showSteps ? 'Solved' : cur.title}</h2>
-        <p className="step-text">{done && showSteps ? 'That is the whole solve. Go back through any step, or try another method on the same cube.' : cur.text}</p>
+        <h2>{done && showSteps ? ending[0] : cur.title}</h2>
+        <p className="step-text">{done && showSteps ? ending[1] : cur.text}</p>
         <div className="chips" role="group" aria-label="Moves in this step">
           {cur.moves.map((m, i) => {
             const n = offset + i

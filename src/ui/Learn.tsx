@@ -174,7 +174,14 @@ function Methods() {
 }
 
 function Notation({ view }: { view: CubeView }) {
-  const demo = async (alg: string) => { view.setState(YELLOW_UP); for (const m of parseAlg(alg)) { await view.play(m, 420); click(0.7) } }
+  /** Only the latest demonstration runs, and none after leaving. */
+  const run = useRef(0)
+  useEffect(() => () => { run.current++; view.finishNow() }, [view])
+  const demo = async (alg: string) => {
+    const mine = ++run.current
+    view.finishNow(); view.setState(YELLOW_UP)
+    for (const m of parseAlg(alg)) { await view.play(m, 420); if (run.current !== mine) return; click(0.7) }
+  }
   const tryIt = (alg: string) => { try { parseAlg(alg) } catch { return undefined } return () => void demo(alg) }
   return <>
     <h1>Reading the moves</h1>

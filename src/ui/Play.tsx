@@ -47,6 +47,7 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
     void view.play(m, 150).then(() => { if (alive.current) landed(m) })
   }, [landed, remember, view])
 
+  useEffect(() => view.setState(SOLVED), [view])
   useEffect(() => {
     alive.current = true
     view.setInteractive(true)

@@ -13,7 +13,7 @@ function offline(): Plugin {
       order: 'post',
       handler(_, bundle) {
         const built = Object.keys(bundle).filter((f) => f !== 'index.html' && !(f.endsWith('.woff2') && !/latin-(ext-)?wght/.test(f)))
-        const pub = readdirSync('public')
+        const pub = readdirSync('public').filter((f) => f !== 'share.png') // Only link previews need it.
         const files = ['./', ...built, ...pub]
         const hash = createHash('sha256').update(files.join())
         const html = bundle['index.html']

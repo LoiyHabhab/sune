@@ -1,5 +1,6 @@
 import { SOLVED, algPerm, applyAlg, applyPerm, countMoves, invertAlg, isSolved, simplify, type Facelets, type Move } from '../core/cube'
 import { CORNERS, EDGES, normalizeRotation, randomCube } from '../core/pieces'
+import type { Method, SolutionStep } from '../solver/types'
 import { ALGS } from './algs'
 
 export type Group = 'quick' | 'steps' | 'pattern'
@@ -12,6 +13,8 @@ export interface Challenge {
   done: (s: Facelets) => boolean
   /** What to show as the goal. Grey stickers do not matter. */
   goal: Facelets
+  /** Method whose steps show the way from any position, where there is no known answer. */
+  help?: Method
   /** For the list, where the goal is just a solved cube: what you are given. */
   picture?: Facelets
 }
@@ -71,11 +74,11 @@ const mixed = () => ({ start: randomCube() })
 
 export const CHALLENGES: Challenge[] = [
   quick(1, 3), quick(2, 8), quick(3, 20), quick(4, 45), quick(5, 90), quick(6, 180),
-  { id: 'step-cross', group: 'steps', title: 'White cross', text: 'Put the four white edges around the white centre. Each must match its side centre too.', turns: 12, seconds: 60, begin: mixed, ...pieces((c) => c.length === 2 && onTop(c)) },
-  { id: 'step-layer', group: 'steps', title: 'White layer', text: 'Finish the whole white side, with the row around it matching.', turns: 40, seconds: 150, begin: mixed, ...pieces(onTop) },
-  { id: 'step-two', group: 'steps', title: 'Two layers', text: 'Solve the white layer and the middle layer. Leave the yellow side for later.', turns: 65, seconds: 240, begin: mixed, ...pieces((c) => !below(c)) },
-  { id: 'step-pll', group: 'steps', title: 'Last few pieces', text: 'Yellow is done. Move the last pieces to where they belong.', turns: 25, seconds: 45, begin: lastLayer(false), done: isSolved, goal: SOLVED, picture: given(true) },
-  { id: 'step-last', group: 'steps', title: 'Last layer', text: 'Two layers are done. Finish the cube.', turns: 40, seconds: 90, begin: lastLayer(true), done: isSolved, goal: SOLVED, picture: given(false) },
+  { id: 'step-cross', group: 'steps', title: 'White cross', text: 'Put the four white edges around the white centre. Each must match its side centre too.', turns: 12, seconds: 60, help: 'cfop', begin: mixed, ...pieces((c) => c.length === 2 && onTop(c)) },
+  { id: 'step-layer', group: 'steps', title: 'White layer', text: 'Finish the whole white side, with the row around it matching.', turns: 40, seconds: 150, help: 'beginner', begin: mixed, ...pieces(onTop) },
+  { id: 'step-two', group: 'steps', title: 'Two layers', text: 'Solve the white layer and the middle layer. Leave the yellow side for later.', turns: 65, seconds: 240, help: 'cfop', begin: mixed, ...pieces((c) => !below(c)) },
+  { id: 'step-pll', group: 'steps', title: 'Last few pieces', text: 'Yellow is done. Move the last pieces to where they belong.', turns: 25, seconds: 45, help: 'cfop2', begin: lastLayer(false), done: isSolved, goal: SOLVED, picture: given(true) },
+  { id: 'step-last', group: 'steps', title: 'Last layer', text: 'Two layers are done. Finish the cube.', turns: 40, seconds: 90, help: 'cfop2', begin: lastLayer(true), done: isSolved, goal: SOLVED, picture: given(false) },
   make('checker', 'Checkerboard', 'M2 E2 S2', 20, 'Every side becomes a checkerboard. It takes only half turns.'),
   make('four', 'Four spots', "F2 B2 U D' R2 L2 U D'", 30, 'Four sides swap their centres. Two stay plain.', true),
   make('six', 'Six spots', "U D' R L' F B' U D'", 30, 'Every side has a centre of another colour.', true),
@@ -86,6 +89,18 @@ export const CHALLENGES: Challenge[] = [
   make('stripes', 'Stripes', "F U F R L2 B D' R D2 L D' B R2 L F U F", 75, 'Vertical stripes.', true),
   make('flip', 'Superflip', "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2", 90, 'Every edge is flipped in place. No cube is further from solved than this one.'),
 ]
+
+/** The part of a full solution that finishes this challenge. */
+export function stepsUntil(done: Challenge['done'], start: Facelets, steps: readonly SolutionStep[]): SolutionStep[] {
+  const out: SolutionStep[] = []
+  let s = start
+  for (const step of steps) {
+    if (done(s)) break
+    const n = step.moves.findIndex((m) => { s = applyAlg(s, [m]); return done(s) })
+    out.push(n < 0 ? step : { ...step, moves: step.moves.slice(0, n + 1) })
+  }
+  return out
+}
 
 /** Whole solves, on a real cube or on screen, taken from the times already kept. */
 export const SPEED = [300, 180, 120, 90, 60, 45, 30, 20]
