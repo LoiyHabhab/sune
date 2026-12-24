@@ -4,6 +4,7 @@ import { newScramble } from '../solver/client'
 import type { CubeView } from '../three/CubeView'
 import { chipColor, describeMove } from './Player'
 import { useAwake } from './awake'
+import { Progress } from './Progress'
 import { cheer, click } from './sound'
 import { NO_SOLVES, TOO_FAST, averageOf, formatMs, timeOf, useStored, type SolveRecord } from './store'
 
@@ -155,6 +156,7 @@ export function Timer({ view }: { view: CubeView }) {
         <div><dt>Average of 5</dt><dd>{stat(averageOf(mine, 5))}</dd></div>
         <div><dt>Average of 12</dt><dd>{stat(averageOf(mine, 12))}</dd></div>
       </dl>
+      <Progress solves={mine} />
       {rows.length > 0 && <ol className="times" reversed>
         {rows.map((s) => s === gone ? <li key={s.at} role="status"><b>Deleted</b><code>{formatMs(timeOf(s))}</code><button onClick={putBack}>Undo</button></li> : <li key={s.at}><b>{formatMs(timeOf(s))}{s.penalty === '+2' ? ' (+2)' : ''}</b><code>{s.scramble || 'Your own mix'}</code><button onClick={() => remove(s)} aria-label={`Delete ${formatMs(timeOf(s))}`}>Delete</button></li>)}
       </ol>}

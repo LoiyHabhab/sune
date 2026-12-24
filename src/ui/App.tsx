@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { FACES, SOLVED, applyAlg, invertAlg, isSolved, parseAlg, type Facelets, type Move } from '../core/cube'
+import { FACES, applyAlg, isSolved, type Facelets, type Move } from '../core/cube'
 import { normalizeRotation, randomCube } from '../core/pieces'
 import { Scanner } from '../scan/Scanner'
 import { warm } from '../solver/client'
@@ -54,8 +54,7 @@ export function App() {
     clearTimeout(swing.current)
     view.setView('default', 500)
     if (page === 'scan') { view.setInteractive(false); view.setState('.'.repeat(54)) }
-    if (page === 'solve' && !cube) return attract(view)
-  }, [page, view, cube])
+  }, [page, view, slot])
 
   const register = useCallback((fn: ((m: Move) => void) | null) => { onMove.current = fn }, [])
   /** Fill in the side just scanned and swing round to show it, then come back. */
@@ -96,22 +95,4 @@ export function App() {
       <main ref={pane}>{failed ? <div className="pane"><h1>The 3D cube needs WebGL</h1><p>Your browser has it turned off or does not support it. Turn on hardware acceleration, or try another browser.</p></div> : <Safe at={route.join('/')}>{body}</Safe>}</main>
     </div>
   )
-}
-const DEMO = parseAlg("R U R' F2 L' D B2 U' R2 F")
-/** First screen: the cube quietly solves itself a few times, then rests so it does not drain a battery. */
-function attract(view: CubeView): () => void {
-  let live = true
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-  view.setState(applyAlg(SOLVED, DEMO))
-  if (!reducedMotion()) void (async () => {
-    for (let round = 0; live && round < 3; round++) {
-      await wait(1600)
-      for (const m of invertAlg(DEMO)) { if (!live) return; await view.play(m, 520); await wait(180) }
-      if (!live) return
-      view.celebrate()
-      await wait(3800)
-      for (const m of DEMO) { if (!live) return; await view.play(m, 130) }
-    }
-  })()
-  return () => { live = false }
 }

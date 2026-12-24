@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { algPerm, applyMove, countMoves, invertMove, isRotation, type Facelets, type Move } from '../core/cube'
 import type { SolutionStep } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
+import { canSpeak, useVoice, type Command } from './voice'
 import { useAwake } from './awake'
 import { click } from './sound'
 import { useStored } from './store'
@@ -19,6 +20,12 @@ const WORDS: Record<string, string> = {
 }
 export const describeMove = (m: Move) => `${WORDS[m[0]]}, ${m[1] === '2' ? 'half turn' : m[1] === "'" ? 'counter-clockwise' : 'clockwise'}`
 
+/** Whole-cube turns in words that make sense without looking at the screen. */
+const ALOUD: Record<string, string> = {
+  x: 'Tip the whole cube back, away from you', "x'": 'Tip the whole cube forward, towards you', x2: 'Flip the whole cube over backwards, so the back faces you',
+  y: 'Turn the whole cube so its right side faces you', "y'": 'Turn the whole cube so its left side faces you', y2: 'Turn the whole cube around, so the back faces you',
+  z: 'Tip the whole cube to the right', "z'": 'Tip the whole cube to the left', z2: 'Turn the whole cube upside down, keeping the same side facing you',
+}
 const SPEEDS = [['Slow', 900], ['Normal', 480], ['Fast', 220]] as const
 
 /** Plays steps on the shared 3D cube. Every position is derived from the start state, so it can never drift. */
@@ -134,6 +141,25 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
   const next = () => { setPlaying(false); void step(1, Math.min(SPEEDS[speed][1], 480)) }
   const prev = () => { setPlaying(false); void step(-1, 260) }
   const toggle = () => { if (done) jump(0); setPlaying((p) => !p) }
+  const spoken = (c: number) => {
+    const f = flat[c]
+    return f ? `${f.mi === 0 ? `${steps[f.si].title}. ` : ''}${ALOUD[f.move] ?? describeMove(f.move)}.` : `${ending[0]}. Well done.`
+  }
+  const voice = useVoice((c: Command) => {
+    if (c === 'next') next()
+    else if (c === 'back') prev()
+    else if (c === 'repeat') voice.say(spoken(at.current))
+    else voice.stop()
+  })
+  const { on: handsFree, say, stop: hush } = voice
+  const words = useRef(spoken); words.current = spoken
+  useEffect(() => { if (handsFree) say(words.current(cursor)) }, [cursor, handsFree, say])
+  useEffect(() => {
+    if (!handsFree || !done) return
+    const t = setTimeout(hush, 4000)
+    return () => clearTimeout(t)
+  }, [done, handsFree, hush])
+  useEffect(() => { if (playing) hush() }, [playing, hush])
   const keys = useRef({ next, prev, toggle })
   keys.current = { next, prev, toggle }
   useEffect(() => {
@@ -159,7 +185,15 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
   return (
     <div className="player">
       <section className="step-card" ref={card}>
-        {showSteps && <p className="step-meta">{cur.stage}, step {here.si + 1} of {steps.length}</p>}
+        {showSteps && <div className="step-top">
+          <p className="step-meta">{cur.stage}, step {here.si + 1} of {steps.length}</p>
+          {canSpeak() && (!done || handsFree) && <button className="voice" aria-pressed={handsFree} onClick={() => { if (handsFree) return hush(); setPlaying(false); voice.start(); card.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }}><Icon name={handsFree ? 'mic' : 'speak'} />{handsFree ? 'Stop' : 'Hands-free'}</button>}
+        </div>}
+        {handsFree && !done && <p className="heard" role="status">{{
+          listening: <>Make the turn, then say <b>next</b>. You can also say <b>back</b>, <b>repeat</b> or <b>stop</b>.</>,
+          blocked: 'The microphone is blocked, so tap the next arrow instead. You can allow it in your browser settings.',
+          unavailable: 'This browser cannot listen, so tap the next arrow. Sune still reads each turn aloud.', off: '',
+        }[voice.ear]}{voice.ear === 'listening' && <small>Your browser may use its own online service to recognise speech.</small>}</p>}
         <h2>{done && showSteps ? ending[0] : cur.title}</h2>
         <p className="step-text">{done && showSteps ? ending[1] : cur.text}</p>
         <div className="chips" role="group" aria-label="Moves in this step">

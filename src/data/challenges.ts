@@ -90,6 +90,25 @@ export const CHALLENGES: Challenge[] = [
   make('flip', 'Superflip', "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2", 90, 'Every edge is flipped in place. No cube is further from solved than this one.'),
 ]
 
+const EVERY: Move[] = [...'UDLRFBMESudlrfb'].flatMap((f) => [f, `${f}'`, `${f}2`])
+const NAMES = new Map(EVERY.map((m) => [algPerm(m).join(), m]))
+/** The same turns with the cube held still, so a hint never asks to turn the whole cube. */
+export function heldStill(moves: readonly Move[]): Move[] {
+  const out: Move[] = [], held: Move[] = []
+  for (const m of moves) {
+    if (/^[xyz]/.test(m)) { held.push(m); continue }
+    const same = NAMES.get(algPerm([...held, m, ...invertAlg(held)]).join())
+    if (same) out.push(same)
+  }
+  return out
+}
+/** The next turn on a known way, or null when the cube is not on it. A way can pass one position twice: carry on from the last, or it never ends. */
+export function nextOn(start: Facelets, way: readonly Move[], now: Facelets): Move | null {
+  let s = start, next: Move | null = null
+  for (const m of way) { if (s === now) next = m; s = applyAlg(s, [m]) }
+  return next
+}
+
 /** The part of a full solution that finishes this challenge. */
 export function stepsUntil(done: Challenge['done'], start: Facelets, steps: readonly SolutionStep[]): SolutionStep[] {
   const out: SolutionStep[] = []

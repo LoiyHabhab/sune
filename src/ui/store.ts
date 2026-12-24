@@ -42,7 +42,14 @@ function write(key: string, v: unknown) {
   try { localStorage.setItem(PREFIX + key, JSON.stringify(v)) } catch { /* storage full or blocked: keep it for this visit */ }
   listeners.forEach((l) => l())
 }
+export const readStored = <T,>(key: string, fallback: T): T => read(key, fallback)
+export const writeStored = write
 const subscribe = (l: () => void) => { listeners.add(l); return () => void listeners.delete(l) }
+
+/** Nothing saved here yet. Ask before the app starts saving. */
+export function firstVisit() {
+  try { return !Object.keys(localStorage).some((k) => k.startsWith(PREFIX)) } catch { return false }
+}
 
 /** Forget everything Sune saved here. Other projects on the same address are left alone. */
 export function eraseSaved() {

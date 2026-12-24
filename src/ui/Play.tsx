@@ -3,6 +3,7 @@ import { SOLVED, invertMove, isRotation, isSolved, type Move } from '../core/cub
 import { newScramble } from '../solver/client'
 import type { CubeView } from '../three/CubeView'
 import { Pad, PlayTabs } from './Pad'
+import { Progress } from './Progress'
 import { cheer, click } from './sound'
 import { NO_SOLVES, averageOf, formatMs, timeOf, turnCount, useStored, type SolveRecord } from './store'
 
@@ -106,6 +107,7 @@ export function Play({ view, registerOnMove, onSolveThis }: { view: CubeView; re
         <div><dt>Average of 5</dt><dd>{avg === null ? '–' : formatMs(avg)}</dd></div>
         <div><dt>Solves</dt><dd>{mine.length}</dd></div>
       </dl>
+      <Progress solves={mine} />
       <p className="hint-keys">Keyboard: U D L R F B turn a face, M E S the slices, X Y Z the whole cube. Hold Shift to reverse.</p>
     </div>
   )

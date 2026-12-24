@@ -4,10 +4,13 @@ import { solveAsync } from '../solver/client'
 import type { Method, Solution } from '../solver/types'
 import type { CubeView } from '../three/CubeView'
 import { Icon } from './Icon'
+import { attract } from './attract'
+import { Backup } from './Backup'
+import { Tour } from './Tour'
 import { Install } from './Install'
 import { Player, type RegisterOnMove } from './Player'
 import { cheer } from './sound'
-import { turnCount, useStored } from './store'
+import { firstVisit, turnCount, useStored } from './store'
 
 const METHODS: { id: Method; name: string; about: string }[] = [
   { id: 'beginner', name: 'Easy', about: 'Layer by layer. Long, but only a handful of short patterns to remember.' },
@@ -16,13 +19,21 @@ const METHODS: { id: Method; name: string; about: string }[] = [
   { id: 'shortest', name: 'Computer', about: 'About 20 turns found by search. Nothing to learn, but it is the quickest way to fix a cube.' },
 ]
 
+/** People who already use Sune do not need showing around. */
+const known = !firstVisit()
+
 export function Solve({ view, registerOnMove, cube, slot, onExample, onScan, onHome, onResume }: { slot?: string; onExample: () => void; onHome: () => void; onResume?: () => void; view: CubeView; registerOnMove: RegisterOnMove; cube: Facelets | null; onScan: () => void }) {
   const [method, setMethod] = useStored<Method>('method', 'beginner')
+  const [toured, setToured] = useStored('toured', known)
   const [solution, setSolution] = useState<Solution | null>(null)
   const [error, setError] = useState('')
   const [turns, setTurns] = useState<Partial<Record<Method, number>>>({})
 
-  useEffect(() => { if (cube) view.setState(cube); else view.setInteractive(false) }, [cube, view])
+  useEffect(() => {
+    if (cube) return view.setState(cube)
+    view.setInteractive(false)
+    if (toured) return attract(view)
+  }, [cube, toured, view])
   useEffect(() => {
     if (!cube) return
     let live = true
@@ -42,6 +53,7 @@ export function Solve({ view, registerOnMove, cube, slot, onExample, onScan, onH
   const example = slot === 'example'
   const finished = useCallback(() => { view.celebrate(); cheer() }, [view])
 
+  if (!cube && !toured) return <Tour view={view} onDone={() => setToured(true)} onScan={() => { setToured(true); onScan() }} />
   if (!cube) return (
     <div className="pane intro">
       <h1>Solve the cube in your hands</h1>
@@ -54,6 +66,8 @@ export function Solve({ view, registerOnMove, cube, slot, onExample, onScan, onH
       </div>
       <p className="note">No cube with you? Play on screen instead. Camera pictures never leave your device.</p>
       <Install />
+      <Backup />
+      <button className="btn quiet again" onClick={() => setToured(false)}>Show me around</button>
     </div>
   )
   return (
