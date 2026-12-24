@@ -140,6 +140,7 @@ function Drill({ set, view, registerOnMove, status }: { registerOnMove: Register
 
 function Roadmap({ status }: { status: Record<string, CaseStatus> }) {
   const [done, setDone] = useStored<string[]>('levels', NO_DONE)
+  const [, setMethod] = useStored<string>('method', 'beginner')
   const current = ROADMAP.findIndex((r) => !done.includes(r.id))
   const toggle = (id: string) => { if (!done.includes(id)) cheer(); setDone((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id])) }
   return <>
@@ -152,6 +153,7 @@ function Roadmap({ status }: { status: Record<string, CaseStatus> }) {
       return <li key={r.id} className={done.includes(r.id) ? 'done' : i === current ? 'now' : ''}>
         <div className="row between"><h2>{r.title}</h2><button className="btn" aria-pressed={done.includes(r.id)} aria-label={`${r.title}: done`} onClick={() => toggle(r.id)}>Done</button></div><p className="target">{r.target}</p><p>{r.why}</p>
         <ul>{r.drills.map((d) => <li key={d}>{d}</li>)}</ul>
+        {r.guide && <p className="links"><a href="#solve" onClick={() => setMethod(r.guide!.method)}>{r.guide.label}</a>{i === 0 && <a href="#learn/notation">Learn the turn letters</a>}</p>}
         {r.cases?.length ? <><div className="bar" role="img" aria-label={`${known} of ${r.cases.length} cases known`}><i style={{ width: `${(known / r.cases.length) * 100}%` }} /></div><a href={`#learn/${set}`}>{known} of {r.cases.length} cases known</a></> : null}
       </li>
     })}</ol>

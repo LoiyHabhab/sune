@@ -35,4 +35,8 @@ export interface MethodGuide {
   cons: string[]
 }
 /** A step of the roadmap from first solve to sub-15. */
-export interface RoadmapStep { id: string; title: string; target: string; why: string; drills: string[]; cases?: string[] }
+export interface RoadmapStep {
+  id: string; title: string; target: string; why: string; drills: string[]; cases?: string[]
+  /** The method in the Solve tab that walks through this level. */
+  guide?: { method: 'beginner' | 'cfop2' | 'cfop'; label: string }
+}

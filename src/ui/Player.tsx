@@ -9,7 +9,7 @@ import { Icon } from './Icon'
 const COLOR_CLASS: Record<string, string> = { U: 'white', R: 'red', F: 'green', D: 'yellow', L: 'orange', B: 'blue' }
 const CENTER: Record<string, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49 }
 /** Colour of the centre a turn belongs to, so a chip can point at the real cube. */
-const chipColor = (s: Facelets, m: Move) => { const c = CENTER[m[0].toUpperCase()]; return c === undefined ? 'none' : (COLOR_CLASS[s[c]] ?? 'none') }
+export const chipColor = (s: Facelets, m: Move) => { const c = CENTER[m[0].toUpperCase()]; return c === undefined ? 'none' : (COLOR_CLASS[s[c]] ?? 'none') }
 
 const WORDS: Record<string, string> = {
   U: 'Top', D: 'Bottom', R: 'Right side', L: 'Left side', F: 'Front', B: 'Back', M: 'Middle slice, the way L turns', E: 'Middle layer, the way D turns', S: 'Standing slice, the way F turns',
