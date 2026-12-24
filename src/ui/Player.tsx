@@ -143,10 +143,11 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
   const toggle = () => { if (done) jump(0); setPlaying((p) => !p) }
   const spoken = (c: number) => {
     const f = flat[c]
-    return f ? `${f.mi === 0 ? `${steps[f.si].title}. ` : ''}${ALOUD[f.move] ?? describeMove(f.move)}.` : `${ending[0]}. Well done.`
+    // Short, so it keeps up with quick hands. The stage is named once, when it begins.
+    return f ? `${f.mi === 0 && steps[f.si - 1]?.stage !== steps[f.si].stage ? `${steps[f.si].stage}. ` : ''}${ALOUD[f.move] ?? describeMove(f.move).replace(' side,', ',')}.` : `${ending[0]}. Well done.`
   }
   const voice = useVoice((c: Command) => {
-    if (c === 'next') next()
+    if (c === 'next') { setPlaying(false); void step(1, 260) }
     else if (c === 'back') prev()
     else if (c === 'repeat') voice.say(spoken(at.current))
     else voice.stop()
@@ -189,11 +190,14 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
           <p className="step-meta">{cur.stage}, step {here.si + 1} of {steps.length}</p>
           {canSpeak() && (!done || handsFree) && <button className="voice" aria-pressed={handsFree} onClick={() => { if (handsFree) return hush(); setPlaying(false); voice.start(); card.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }}><Icon name={handsFree ? 'mic' : 'speak'} />{handsFree ? 'Stop' : 'Hands-free'}</button>}
         </div>}
-        {handsFree && !done && <p className="heard" role="status">{{
-          listening: <>Make the turn, then say <b>next</b>. You can also say <b>back</b>, <b>repeat</b> or <b>stop</b>.</>,
-          blocked: 'The microphone is blocked, so tap the next arrow instead. You can allow it in your browser settings.',
-          unavailable: 'This browser cannot listen, so tap the next arrow. Sune still reads each turn aloud.', off: '',
-        }[voice.ear]}{voice.ear === 'listening' && <small>Your browser may use its own online service to recognise speech.</small>}</p>}
+        {handsFree && !done && <div className={`heard ${voice.ear}`} role="status">
+          {voice.ear === 'blocked' ? <p>The microphone is blocked, so tap the next arrow instead. You can allow it in your browser settings.</p>
+            : voice.ear === 'unavailable' ? <p>This browser cannot listen, so tap the next arrow. Sune still reads each turn aloud.</p>
+            : <>
+              <p><i /><b>{{ starting: 'Allow the microphone if asked', listening: voice.heard ? `Heard "${voice.heard.slice(-40)}"` : 'Listening. Say "next" at any time', off: '' }[voice.ear]}</b></p>
+              <small>You can also say back, repeat or stop. Your browser may use its own online service to recognise speech.</small>
+            </>}
+        </div>}
         <h2>{done && showSteps ? ending[0] : cur.title}</h2>
         <p className="step-text">{done && showSteps ? ending[1] : cur.text}</p>
         <div className="chips" role="group" aria-label="Moves in this step">
