@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createVoice, type Command, type Ear } from '../src/ui/voice'
+import { createCounter, createVoice, type Command, type Ear, type Result } from '../src/ui/voice'
 
 /** Phones as they really behave. */
 interface Phone { neverEndsSpeech?: boolean; deafAfterSpeech?: boolean; closesAfter?: number; error?: string; startThrows?: number; echoes?: boolean }
 let ears: Ear2[] = [], phone: Phone = {}, speaking = false, said: string[] = [], thrown = 0
 class Ear2 {
   onstart: (() => void) | null = null; onresult: ((e: unknown) => void) | null = null; onend: (() => void) | null = null; onerror: ((e: { error: string }) => void) | null = null
-  open = false; deaf = false
+  open = false; deaf = false; heard: { transcript: string; confidence: number }[] = []
   start() {
     if (thrown < (phone.startThrows ?? 0)) { thrown++; throw new Error('InvalidStateError') }
     ears.push(this)
@@ -15,7 +15,7 @@ class Ear2 {
   }
   abort() { this.open = false }
 }
-const hear = (text: string) => { const e = ears.at(-1); if (e?.open && !e.deaf) e.onresult?.({ results: [[{ transcript: text }]] }) }
+const hear = (text: string) => { const e = ears.at(-1); if (e?.open && !e.deaf) { e.heard.push({ transcript: text, confidence: 0.9 }); e.onresult?.({ results: e.heard.map((h) => Object.assign([h], { isFinal: true })) }) } }
 const got: Command[] = [], states: Ear[] = []
 let voice: ReturnType<typeof createVoice>
 
@@ -35,13 +35,32 @@ beforeEach(() => {
   }
   vi.stubGlobal('window', { speechSynthesis: synth, SpeechRecognition: Ear2 }); vi.stubGlobal('speechSynthesis', synth)
   vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} })
-  voice = createVoice((c) => { got.push(c); if (c !== 'stop') voice.say(`Back, clockwise ${got.length}`) }, (e) => states.push(e), () => {})
+  voice = createVoice((c) => { got.push(c); if (c !== 'stop') voice.say(`Back, clockwise ${got.length}`) }, (e) => states.push(e), () => {}, true)
 })
 afterEach(() => { voice.stop(); vi.useRealTimers(); vi.unstubAllGlobals() })
 const run = (ms: number) => vi.advanceTimersByTime(ms)
 const twenty = () => { voice.start(); voice.say('First'); for (let i = 0; i < 20; i++) { run(4000); hear('next') } expect(got).toHaveLength(20); expect(got.every((c) => c === 'next')).toBe(true) }
 
+const last = (text: string): Result => ({ text, final: true, confidence: 0.9 }), draft = (text: string): Result => ({ text, final: true, confidence: 0 }), live = (text: string): Result => ({ text, final: false, confidence: 0 })
+describe('counting commands in one microphone session', () => {
+  const play = (events: [number, Result[]][]) => { const f = createCounter(); return events.map(([t, r]) => f(r, t).length).join('') }
+  it('counts each "next" once while a phrase grows and is settled', () => expect(play([[0, [live('next')]], [300, [live('next next')]], [600, [last('next next')]], [900, [last('next next'), live('next')]], [1200, [last('next next'), last('next')]]])).toBe('11010'))
+  it('does the same when Android sends every draft as a new entry', () => expect(play([[0, [draft('next')]], [250, [draft('next'), draft('next')]], [500, [draft('next'), draft('next'), draft('next next')]], [700, [draft('next'), draft('next'), draft('next next'), last('next next')]], [1000, [draft('next'), draft('next'), draft('next next'), last('next next'), draft('next')]]])).toBe('10101'))
+  it('hears a word said again later even without confidence values', () => expect(play([[0, [draft('next')]], [1500, [draft('next'), draft('next')]]])).toBe('11'))
+  it('handles a browser that empties its list', () => expect(play([[0, [last('next')]], [900, []], [1800, [last('next')]]])).toBe('101'))
+})
+
 describe('hands-free', () => {
+  it('keeps the microphone open for quick words, and repeats when asked', () => {
+    voice.stop(); voice = createVoice((c) => { got.push(c); voice.say(c === 'repeat' ? said.at(-1)! : `Right, clockwise ${got.length}`) }, () => {}, () => {})
+    voice.start(); voice.say('First'); run(300)
+    const n = ears.length
+    for (let i = 0; i < 10; i++) { hear('next'); run(150) }
+    expect(got).toHaveLength(10); expect(ears).toHaveLength(n)
+    run(3000); const before = said.at(-1), count = said.length
+    hear('repeat'); run(200)
+    expect(said).toHaveLength(count + 1); expect(said.at(-1)).toBe(before)
+  })
   it('hears "next" twenty times in a row', twenty)
   it('does so when speaking leaves the open microphone deaf', () => { phone = { deafAfterSpeech: true }; twenty() })
   it('does so when the phone never says a sentence ended', () => { phone = { neverEndsSpeech: true }; twenty() })

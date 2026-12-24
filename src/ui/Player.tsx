@@ -146,10 +146,17 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
     // Short, so it keeps up with quick hands. The stage is named once, when it begins.
     return f ? `${f.mi === 0 && steps[f.si - 1]?.stage !== steps[f.si].stage ? `${steps[f.si].stage}. ` : ''}${ALOUD[f.move] ?? describeMove(f.move).replace(' side,', ',')}.` : `${ending[0]}. Well done.`
   }
+  /** Where "repeat" went back to, until the place changes. */
+  const repeated = useRef<number | null>(null)
+  useEffect(() => { if (cursor !== repeated.current) repeated.current = null }, [cursor])
   const voice = useVoice((c: Command) => {
     if (c === 'next') { setPlaying(false); void step(1, 260) }
     else if (c === 'back') prev()
-    else if (c === 'repeat') voice.say(spoken(at.current))
+    else if (c === 'repeat') {
+      // Go back and show the last turn again. Asked twice, it stays on that turn; "back" goes further.
+      if (!at.current || at.current === repeated.current) voice.say(spoken(at.current))
+      else { prev(); repeated.current = at.current }
+    }
     else voice.stop()
   })
   const { on: handsFree, say, stop: hush } = voice
@@ -195,7 +202,7 @@ export function Player({ view, registerOnMove, start, steps, autoStart = false, 
             : voice.ear === 'unavailable' ? <p>This browser cannot listen, so tap the next arrow. Sune still reads each turn aloud.</p>
             : <>
               <p><i /><b>{{ starting: 'Allow the microphone if asked', listening: voice.heard ? `Heard "${voice.heard.slice(-40)}"` : 'Listening. Say "next" at any time', off: '' }[voice.ear]}</b></p>
-              <small>You can also say back, repeat or stop. Your browser may use its own online service to recognise speech.</small>
+              <small>Say repeat to see the last turn again, back to go further back, or stop. Your browser may use its own online service to recognise speech.</small>
             </>}
         </div>}
         <h2>{done && showSteps ? ending[0] : cur.title}</h2>
